@@ -1,0 +1,297 @@
+using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
+using Aml.Engine.CAEX;
+using Aml.Engine.CAEX.Extensions;
+
+namespace Aml.Editor.Plugin.MtpControl.Core.Mtp;
+
+/// <summary>
+/// Turns a CAEX document into a <see cref="PeaModel"/>.
+///
+/// Every element is located by its <c>RefBaseSystemUnitPath</c> or <c>RefBaseClassPath</c> and by
+/// GUID reference links — never by document position and never by display name. This is what makes
+/// the parser vendor-neutral: a module that nests its aspects differently still resolves, and one
+/// that renames its hierarchies still resolves.
+/// </summary>
+public static class MtpModelExtractor
+{
+    private const string ModuleTypePackageSuc = "MTPSUCLib/ModuleTypePackage";
+    private const string ServiceSetSuc = "MTPServiceSUCLib/ServiceSet";
+    private const string ServiceSuc = "MTPServiceSUCLib/Service";
+    private const string ProcedureSuc = "MTPServiceSUCLib/Service/Procedure";
+    private const string AspectSetReferenceClass = "MTPICLib/AspectSetReference";
+    private const string ServiceControlSuc =
+        "MTPDataObjectSUCLib/DataAssembly/ServiceElement/ServiceControl";
+    private const string ProcedureHealthViewSuc =
+        "MTPDataObjectSUCLib/DataAssembly/ServiceElement/ProcedureHealthView";
+    private const string OpcUaItemClass = "MTPCommunicationICLib/DataItem/OPCUAItem";
+    private const string IdLinkAttributeType = "IDLinkAttributeType";
+
+    private const string StringNodeIdType = "MTPCommunicationATLib/OPCUAStringNodeIDType";
+    private const string NumericNodeIdType = "MTPCommunicationATLib/OPCUANumericNodeIDType";
+    private const string GuidNodeIdType = "MTPCommunicationATLib/OPCUAGuidNodeIDType";
+    private const string OpaqueNodeIdType = "MTPCommunicationATLib/OPCUAOpaqueNodeIDType";
+
+    public static ExtractionResult<PeaModel> Extract(CAEXDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        var moduleTypePackage = AllInternalElements(document)
+            .FirstOrDefault(e => e.RefBaseSystemUnitPath == ModuleTypePackageSuc);
+
+        if (moduleTypePackage is null)
+        {
+            return ExtractionResult<PeaModel>.Fail(
+                "This document contains no ModuleTypePackage element — it is not an MTP.");
+        }
+
+        var warnings = new List<string>();
+        var services = ExtractServices(document, moduleTypePackage, warnings);
+        var endpoints = EndpointResolver.Resolve(document);
+
+        return ExtractionResult<PeaModel>.Ok(new PeaModel(
+            ModuleName: moduleTypePackage.Name,
+            Services: services,
+            EndpointCandidates: endpoints,
+            Warnings: warnings));
+    }
+
+    private static IReadOnlyList<ServiceModel> ExtractServices(
+        CAEXDocument document, InternalElementType moduleTypePackage, List<string> warnings)
+    {
+        var serviceSet = moduleTypePackage.InternalElement
+            .FirstOrDefault(e => e.RefBaseSystemUnitPath == ServiceSetSuc);
+
+        if (serviceSet is null) return [];
+
+        var aspectId = serviceSet.ExternalInterface
+            .FirstOrDefault(i => i.RefBaseClassPath == AspectSetReferenceClass)
+            ?.Attribute["AspectRef"]?.Value;
+
+        if (string.IsNullOrWhiteSpace(aspectId)) return [];
+
+        // Match the hierarchy by ID, never by name — it is called "SERVICE" in both sample files,
+        // but nothing in the standard guarantees that.
+        var hierarchy = document.CAEXFile.InstanceHierarchy
+            .FirstOrDefault(h => string.Equals(h.ID, aspectId, StringComparison.OrdinalIgnoreCase));
+
+        if (hierarchy is null) return [];
+
+        return BuildServices(document, hierarchy, warnings);
+    }
+
+    private static IReadOnlyList<ServiceModel> BuildServices(
+        CAEXDocument document, InstanceHierarchyType hierarchy, List<string> warnings)
+    {
+        var instancesByRefId = FindServiceInstances(document);
+        var healthViewsByRefId = FindProcedureHealthViews(document);
+        var itemsById = FindOpcUaItems(document);
+
+        return hierarchy
+            .Descendants<InternalElementType>()
+            .Where(e => e.RefBaseSystemUnitPath == ServiceSuc)
+            .Select(service =>
+            {
+                var serviceName = service.Name ?? string.Empty;
+                var refId = service.Attribute["RefID"]?.Value ?? string.Empty;
+                instancesByRefId.TryGetValue(refId, out var instance);
+
+                if (instance is null)
+                {
+                    warnings.Add(string.IsNullOrWhiteSpace(refId)
+                        ? $"Service '{serviceName}': no RefID declared, so its ServiceControl instance could not be found."
+                        : $"Service '{serviceName}': no ServiceControl instance matches RefID '{refId}'.");
+                }
+
+                return new ServiceModel(
+                    ElementName: serviceName,
+                    RefId: refId,
+                    TagName: instance?.Attribute["TagName"]?.Value,
+                    TagDescription: instance?.Attribute["TagDescription"]?.Value,
+                    Procedures: service.InternalElement
+                        .Where(p => p.RefBaseSystemUnitPath == ProcedureSuc)
+                        .Select(p => ToProcedureModel(p, serviceName, healthViewsByRefId, itemsById, warnings))
+                        .ToList(),
+                    Nodes: instance is null
+                        ? new Dictionary<string, NodeRef>()
+                        : ResolveNodes($"Service '{serviceName}'", instance, itemsById, warnings));
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Service instances keyed by the RefID they share with their service. The link is by
+    /// attribute VALUE equality, not by element ID and not by name.
+    /// </summary>
+    private static Dictionary<string, InternalElementType> FindServiceInstances(CAEXDocument document)
+    {
+        var instances = new Dictionary<string, InternalElementType>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var element in AllInternalElements(document))
+        {
+            if (element.RefBaseSystemUnitPath != ServiceControlSuc) continue;
+
+            var refId = element.Attribute["RefID"]?.Value;
+            if (!string.IsNullOrWhiteSpace(refId)) instances[refId] = element;
+        }
+
+        return instances;
+    }
+
+    /// <summary>
+    /// Per-procedure health views keyed by the RefID they share with their procedure — the same
+    /// join convention as <see cref="FindServiceInstances"/>, applied one level down (spec §7.2).
+    /// </summary>
+    private static Dictionary<string, InternalElementType> FindProcedureHealthViews(CAEXDocument document)
+    {
+        var views = new Dictionary<string, InternalElementType>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var element in AllInternalElements(document))
+        {
+            if (element.RefBaseSystemUnitPath != ProcedureHealthViewSuc) continue;
+
+            var refId = element.Attribute["RefID"]?.Value;
+            if (!string.IsNullOrWhiteSpace(refId)) views[refId] = element;
+        }
+
+        return views;
+    }
+
+    private static Dictionary<string, ExternalInterfaceType> FindOpcUaItems(CAEXDocument document)
+    {
+        var items = new Dictionary<string, ExternalInterfaceType>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var element in AllInternalElements(document))
+        {
+            foreach (var item in element.ExternalInterface)
+            {
+                if (item.RefBaseClassPath != OpcUaItemClass) continue;
+                if (!string.IsNullOrWhiteSpace(item.ID)) items[item.ID] = item;
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// Every attribute on the instance whose RefAttributeType is an ID link points at an OPC UA
+    /// item. Attributes with no RefAttributeType (TagName, TagDescription) are static MTP
+    /// literals, not nodes, and are deliberately skipped here. Every link that fails to resolve is
+    /// recorded in <paramref name="warnings"/>, naming <paramref name="ownerLabel"/> and the
+    /// variable, rather than silently dropped (spec §8).
+    /// </summary>
+    private static Dictionary<string, NodeRef> ResolveNodes(
+        string ownerLabel,
+        InternalElementType instance,
+        IReadOnlyDictionary<string, ExternalInterfaceType> itemsById,
+        List<string> warnings)
+    {
+        var nodes = new Dictionary<string, NodeRef>(StringComparer.Ordinal);
+
+        foreach (var attribute in instance.Attribute)
+        {
+            var refType = attribute.RefAttributeType;
+            if (refType is null || !refType.EndsWith(IdLinkAttributeType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var variableName = attribute.Name ?? string.Empty;
+            var targetId = attribute.Value;
+
+            if (string.IsNullOrWhiteSpace(targetId))
+            {
+                warnings.Add($"{ownerLabel}: variable '{variableName}' has a blank ID link target.");
+                continue;
+            }
+
+            if (!itemsById.TryGetValue(targetId, out var item))
+            {
+                warnings.Add(
+                    $"{ownerLabel}: variable '{variableName}' links to OPC UA item '{targetId}', which was not found.");
+                continue;
+            }
+
+            var identifierAttribute = item.Attribute["Identifier"];
+            var identifier = identifierAttribute?.Value?.Trim();
+            var ns = item.Attribute["Namespace"]?.Value?.Trim();
+
+            if (string.IsNullOrWhiteSpace(identifier) || string.IsNullOrWhiteSpace(ns))
+            {
+                warnings.Add($"{ownerLabel}: variable '{variableName}' is missing its Identifier or Namespace.");
+                continue;
+            }
+
+            _ = byte.TryParse(item.Attribute["Access"]?.Value, out var access);
+            var kind = ToNodeIdKind(identifierAttribute?.RefAttributeType);
+
+            nodes[variableName] = new NodeRef(ns, identifier, access, kind);
+        }
+
+        return nodes;
+    }
+
+    /// <summary>
+    /// Maps the <c>Identifier</c> attribute's own <c>RefAttributeType</c> to the NodeId encoding it
+    /// declares. An unrecognised or absent type is <see cref="NodeIdKind.Unknown"/> — never
+    /// defaulted to <see cref="NodeIdKind.String"/>, because silently guessing the encoding is the
+    /// failure this type exists to prevent.
+    /// </summary>
+    private static NodeIdKind ToNodeIdKind(string? identifierRefAttributeType) => identifierRefAttributeType switch
+    {
+        StringNodeIdType => NodeIdKind.String,
+        NumericNodeIdType => NodeIdKind.Numeric,
+        GuidNodeIdType => NodeIdKind.Guid,
+        OpaqueNodeIdType => NodeIdKind.Opaque,
+        _ => NodeIdKind.Unknown
+    };
+
+    /// <summary>
+    /// Every InternalElement in the document, at any depth. `CAEXDocument.FindAll&lt;T&gt;()` does not
+    /// exist in Aml.Engine 4.5.0; `Descendants&lt;T&gt;()` from Aml.Engine.CAEX.Extensions does.
+    /// </summary>
+    private static IEnumerable<InternalElementType> AllInternalElements(CAEXDocument document) =>
+        document.CAEXFile.InstanceHierarchy
+            .SelectMany(h => h.Descendants<InternalElementType>());
+
+    private static ProcedureModel ToProcedureModel(
+        InternalElementType element,
+        string serviceName,
+        IReadOnlyDictionary<string, InternalElementType> healthViewsByRefId,
+        IReadOnlyDictionary<string, ExternalInterfaceType> itemsById,
+        List<string> warnings)
+    {
+        var procedureName = element.Name ?? string.Empty;
+        var procedureIdRaw = element.Attribute["ProcedureID"]?.Value;
+
+        int? procedureId = null;
+        if (int.TryParse(procedureIdRaw, out var parsedId))
+        {
+            procedureId = parsedId;
+        }
+        else
+        {
+            var reason = string.IsNullOrWhiteSpace(procedureIdRaw)
+                ? "no ProcedureID declared"
+                : $"ProcedureID '{procedureIdRaw}' is not a valid integer";
+            warnings.Add($"Service '{serviceName}', procedure '{procedureName}': {reason}.");
+        }
+
+        _ = bool.TryParse(element.Attribute["IsSelfCompleting"]?.Value, out var isSelfCompleting);
+
+        var classification = element.Attribute["Classification"]?.Value;
+        var refId = element.Attribute["RefID"]?.Value ?? string.Empty;
+
+        healthViewsByRefId.TryGetValue(refId, out var healthView);
+
+        return new ProcedureModel(
+            Name: procedureName,
+            ProcedureId: procedureId,
+            IsSelfCompleting: isSelfCompleting,
+            Classification: string.IsNullOrWhiteSpace(classification) ? null : classification,
+            RefId: refId,
+            Nodes: healthView is null
+                ? new Dictionary<string, NodeRef>()
+                : ResolveNodes(
+                    $"Service '{serviceName}', procedure '{procedureName}'", healthView, itemsById, warnings));
+    }
+}
