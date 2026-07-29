@@ -13,7 +13,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Aml.Editor.Plugin.MtpControl.Core\Aml.Editor.Plugin.MtpControl.Core.csproj" />
   </ItemGroup>
+  <!-- The example MTPs are committed once, at the repo root. Link them into the test output
+       rather than keeping a second 21 MB copy under tests/. -->
   <ItemGroup>
-    <None Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\examples\*.aml" Link="Fixtures\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\examples\*.mtp" Link="Fixtures\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

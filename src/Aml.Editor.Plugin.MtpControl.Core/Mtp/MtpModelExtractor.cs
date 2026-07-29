@@ -45,6 +45,7 @@ public static class MtpModelExtractor
         }
 
         var warnings = new List<string>();
+        warnings.AddRange(ConformanceChecker.Check(document));
         var services = ExtractServices(document, moduleTypePackage, warnings);
         var endpoints = EndpointResolver.Resolve(document);
 
