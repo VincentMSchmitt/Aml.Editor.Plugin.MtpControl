@@ -5,14 +5,6 @@ by a code review during the 2026-07-29 model-extraction plan and consciously not
 
 ## Latent, worth fixing before the layer above depends on it
 
-- **`AsyncRelayCommand.Execute` is `async void` with no catch**
-  (`src/Aml.Editor.Plugin.MtpControl/Commands/AsyncRelayCommand.cs`). Copied verbatim from the
-  reference implementation and currently unused. The next plan binds it to Connect/Disconnect —
-  exactly the operations that throw `PeaConnectionException` / `CertificateRejectedException` per
-  spec §8. An unhandled exception on the WPF `SynchronizationContext` takes down the **whole AML
-  Editor**, not just the panel, along with the user's unsaved document. Consider an optional
-  `Action<Exception>? onError` before wiring it to anything that can throw.
-
 - **`PeaModel.Warnings` entries are free text.** Good enough to show a commissioning engineer, but
   the panel cannot branch on them. If the UI ever needs to treat "no `ServiceControl` instance"
   differently from "dangling ID link", add a structured reason code before the strings get parsed.

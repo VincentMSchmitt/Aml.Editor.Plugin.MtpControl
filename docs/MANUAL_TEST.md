@@ -45,7 +45,37 @@ project loaded. Everything else is covered by `dotnet test`; the live-server tes
 10. Confirm a rejected certificate lands in the rejected store under
     `%APPDATA%\Aml.Editor.Plugin.MtpControl\pki\rejected`.
 
+## Phase 4 — read-only panel
+
+Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
+phase 3's checks).
+
+1. Load `Bohrmodul_new.aml` in the editor. Confirm the panel lists all five services, disconnected,
+   dots grey.
+2. Press Connect. Confirm the status line shows "Connected" with the endpoint URL, and every
+   service's dot turns a real colour once its first `StateCur` arrives.
+3. Trigger a state transition on the soft-PLC / vendor HMI for one service. Confirm the panel's dot
+   colour and state text track it within about a second, cross-checked against the vendor HMI.
+4. Select a service. Confirm the detail panel's procedure `cur`/`req` and its name match the vendor
+   HMI; switch procedures on the HMI and confirm the panel follows.
+5. Change operation mode (Off/Operator/Automatic) and source mode (Int/Ext) on the HMI. Confirm the
+   panel's mode lines update, with the active one in parentheses.
+6. **Verify the `StateChannel`/`SrcChannel` mapping** (`ChannelInfo`, provisional 0=Operator,
+   1=Automatic — see the implementation plan's "Established facts"): compare the panel's
+   `channel:`/`src:` lines against who the vendor HMI says currently holds write access. If it
+   disagrees, correct `ChannelInfo.From` and its tests, and delete this caveat.
+7. Multi-service check: with Bohrmodul's five services live, confirm they update independently —
+   triggering one service's transition does not change another's dot.
+8. Cable-pull: disconnect the network cable between the editor host and the soft-PLC. Confirm the
+   affected services' dots go grey within `PeaController.StalenessWindow` (5 seconds) of the last
+   update, and recover once the cable is reconnected.
+9. `MP_SeparatorType.aml` (or `.mtp`): load it, confirm the endpoint combo box appears with both
+   declared servers, Connect stays disabled until one is picked, then connects to the one selected.
+10. Point the panel's declared endpoint at a signing-mode-only OPC UA endpoint (if one is available)
+    and confirm the status line shows the "certificate not trusted" message from
+    `RejectingTrustDecider`, not a crash — proving `AsyncRelayCommand`'s `onError` actually catches
+    `CertificateRejectedException` rather than taking down the editor.
+
 ## Not yet testable
 
-The panel, arming, command gating and the settings window do not exist yet. `MtpControl` is not
-loadable by the AML Editor until a plugin class exists, so the plugin load path remains unverified.
+Arming, command gating and the settings window do not exist yet.

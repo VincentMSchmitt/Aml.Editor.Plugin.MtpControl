@@ -1,0 +1,83 @@
+<aml:PluginViewBase
+    x:Class="Aml.Editor.Plugin.MtpControl.PluginView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:aml="http://www.automationml.org/amlPlugin"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:vm="clr-namespace:Aml.Editor.Plugin.MtpControl.ViewModels"
+    xmlns:conv="clr-namespace:Aml.Editor.Plugin.MtpControl.Converters"
+    mc:Ignorable="d"
+    d:DesignWidth="280" d:DesignHeight="500">
+
+    <aml:PluginControlBase.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/MahApps.Metro;component/Styles/Controls.xaml" />
+                <ResourceDictionary Source="/MahApps.Metro;component/Styles/Fonts.xaml" />
+                <ResourceDictionary Source="/MahApps.Metro;component/Styles/Themes/Light.Blue.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <conv:CountGreaterThanOneToVisibilityConverter x:Key="CountGreaterThanOneToVisibility" />
+        </ResourceDictionary>
+    </aml:PluginControlBase.Resources>
+
+    <DockPanel LastChildFill="True">
+
+        <Border DockPanel.Dock="Top" Style="{DynamicResource WindowToolBarBorderStyle}" Padding="4">
+            <StackPanel>
+                <TextBlock Text="{Binding StatusText}" FontWeight="Bold" Margin="2" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ErrorText}" Foreground="Red" Margin="2" TextWrapping="Wrap" />
+                <ComboBox
+                    Margin="2"
+                    ItemsSource="{Binding AvailableEndpoints}"
+                    SelectedItem="{Binding SelectedEndpoint}"
+                    DisplayMemberPath="Url"
+                    Visibility="{Binding AvailableEndpoints.Count, Converter={StaticResource CountGreaterThanOneToVisibility}}" />
+                <StackPanel Orientation="Horizontal" Margin="2">
+                    <Button Content="Connect" Command="{Binding ConnectCommand}" Margin="0,0,4,0" Padding="8,2" />
+                    <Button Content="Disconnect" Command="{Binding DisconnectCommand}" Padding="8,2" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Top" BorderThickness="0,1,0,1" BorderBrush="Gray" Padding="4" MaxHeight="220">
+            <ListBox
+                ItemsSource="{Binding Services}"
+                SelectedItem="{Binding SelectedService}"
+                ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:ServiceRowViewModel}">
+                        <StackPanel Orientation="Horizontal" Margin="2">
+                            <Ellipse Width="10" Height="10" Fill="{Binding Dot}" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding DisplayName}" Width="120" />
+                            <TextBlock Text="{Binding StateText}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <Grid Margin="6" DataContext="{Binding SelectedServiceDetail}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" FontWeight="Bold" Margin="0,0,0,6">
+                <Run Text="{Binding DisplayName, Mode=OneWay}" />
+                <Run Text=" — " />
+                <Run Text="{Binding StateText, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Grid.Row="1" Text="{Binding ProcedureText}" Margin="0,2" />
+            <TextBlock Grid.Row="2" Text="{Binding OperationModeText}" Margin="0,2" />
+            <TextBlock Grid.Row="3" Text="{Binding SourceModeText}" Margin="0,2" />
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,6,0,0">
+                <TextBlock Text="{Binding OperationChannelText}" Margin="0,0,12,0" />
+                <TextBlock Text="{Binding SourceChannelText}" />
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</aml:PluginViewBase>

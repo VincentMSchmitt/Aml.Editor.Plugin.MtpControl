@@ -1,0 +1,293 @@
+using Opc.Ua;
+using Aml.Editor.Plugin.MtpControl.Core.Connection;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
+using Aml.Engine.CAEX;
+
+namespace Aml.Editor.Plugin.MtpControl.Core.Pea;
+
+/// <summary>
+/// Owns one PEA's document lifecycle and, once connected, its live read-only state. See design
+/// spec docs/superpowers/specs/2026-07-30-read-only-panel-design.md §2.1.
+/// </summary>
+public sealed class PeaController : IAsyncDisposable
+{
+    /// <summary>
+    /// Ten times the default 500 ms publishing interval (<see cref="SubscriptionOptions.Default"/>),
+    /// so one missed publish is not a false alarm (design spec §2.4).
+    /// </summary>
+    public static readonly TimeSpan StalenessWindow = TimeSpan.FromSeconds(5);
+
+    /// <summary>The service-level variables this phase subscribes to (design spec §2.3).</summary>
+    private static readonly string[] SubscribedServiceVariables =
+    [
+        "StateCur", "ProcedureCur", "ProcedureReq",
+        "StateChannel", "StateOffAct", "StateOpAct", "StateAutAct",
+        "SrcChannel", "SrcIntAct", "SrcExtAct",
+        "WQC", "OSLevel"
+    ];
+
+    private readonly Func<PeaConnectionOptions, IPeaConnection> _connectionFactory;
+    private readonly TimeProvider _timeProvider;
+    private readonly Dictionary<string, Accumulator> _accumulators = new();
+    private readonly Dictionary<NodeRef, RoutingTarget> _routing = new();
+
+    private IPeaConnection? _connection;
+
+    public PeaController(Func<PeaConnectionOptions, IPeaConnection>? connectionFactory = null, TimeProvider? timeProvider = null)
+    {
+        _connectionFactory = connectionFactory
+            ?? (_ => throw new InvalidOperationException("No connection factory configured."));
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public PeaControllerState State { get; private set; } = PeaControllerState.Idle;
+
+    public PeaModel? Model { get; private set; }
+
+    public IReadOnlyList<EndpointCandidate> EndpointCandidates => Model?.EndpointCandidates ?? [];
+
+    /// <summary>Set when <see cref="LoadDocument"/> was given a document that is not an MTP.</summary>
+    public string? ExtractionError { get; private set; }
+
+    /// <summary>Set when the most recent <see cref="ConnectAsync"/> failed.</summary>
+    public string? ConnectionError { get; private set; }
+
+    /// <summary>Per-node resolution outcome from the most recent successful connect.</summary>
+    public NodeResolutionReport? NodeResolution { get; private set; }
+
+    /// <summary>Live state of every service, or null before the document has ever been loaded.</summary>
+    public PeaSnapshot? Snapshot => Model is null
+        ? null
+        : new PeaSnapshot(Model.Services.ToDictionary(
+            s => s.RefId,
+            s => _accumulators.TryGetValue(s.RefId, out var acc) ? acc.ToSnapshot(IsStale(acc)) : ServiceSnapshot.Empty));
+
+    public event EventHandler? Changed;
+
+    public void LoadDocument(CAEXDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        var result = MtpModelExtractor.Extract(document);
+        _accumulators.Clear();
+        _routing.Clear();
+
+        if (result.IsOk)
+        {
+            Model = result.Value;
+            ExtractionError = null;
+            State = PeaControllerState.Extracted;
+        }
+        else
+        {
+            Model = null;
+            ExtractionError = result.Error;
+            State = PeaControllerState.Idle;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void UnloadDocument()
+    {
+        Model = null;
+        ExtractionError = null;
+        ConnectionError = null;
+        NodeResolution = null;
+        _accumulators.Clear();
+        _routing.Clear();
+        State = PeaControllerState.Idle;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task ConnectAsync(EndpointCandidate endpoint, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        if (Model is null) throw new InvalidOperationException("No document is loaded.");
+
+        State = PeaControllerState.Connecting;
+        ConnectionError = null;
+        Changed?.Invoke(this, EventArgs.Empty);
+
+        var options = BuildOptions(endpoint, Model);
+        var connection = _connectionFactory(options);
+        _connection = connection;
+
+        try
+        {
+            NodeResolution = await connection.ConnectAsync(Model, ct);
+            BuildRouting(Model);
+
+            var nodes = _routing.Keys.ToList();
+            if (nodes.Count > 0)
+                await connection.SubscribeAsync(nodes, OnValueChanged, ct);
+
+            State = PeaControllerState.Connected;
+        }
+        catch (Exception ex)
+        {
+            State = PeaControllerState.Faulted;
+            ConnectionError = ex.Message;
+            await SafeDisposeConnectionAsync();
+            Changed?.Invoke(this, EventArgs.Empty);
+            throw;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task DisconnectAsync(CancellationToken ct)
+    {
+        if (_connection is not null)
+        {
+            await _connection.DisconnectAsync(ct);
+            await SafeDisposeConnectionAsync();
+        }
+
+        _accumulators.Clear();
+        _routing.Clear();
+        NodeResolution = null;
+        State = Model is null ? PeaControllerState.Idle : PeaControllerState.Extracted;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async ValueTask DisposeAsync() => await SafeDisposeConnectionAsync();
+
+    private bool IsStale(Accumulator acc) =>
+        acc.LastUpdateUtc is not { } last
+        || _timeProvider.GetUtcNow() - last > StalenessWindow
+        || acc.LatestQualityBad;
+
+    private void BuildRouting(PeaModel model)
+    {
+        foreach (var service in model.Services)
+        {
+            foreach (var (variableName, node) in service.Nodes)
+            {
+                if (Array.IndexOf(SubscribedServiceVariables, variableName) < 0) continue;
+                _routing[node] = new RoutingTarget(service.RefId, variableName);
+            }
+
+            foreach (var procedure in service.Procedures)
+            {
+                if (procedure.Nodes.TryGetValue("WQC", out var wqc))
+                    _routing[wqc] = new RoutingTarget(service.RefId, "WQC");
+            }
+        }
+    }
+
+    private void OnValueChanged(NodeRef node, DataValue value)
+    {
+        if (!_routing.TryGetValue(node, out var target)) return;
+
+        if (!_accumulators.TryGetValue(target.ServiceRefId, out var acc))
+            _accumulators[target.ServiceRefId] = acc = new Accumulator();
+
+        acc.LastUpdateUtc = _timeProvider.GetUtcNow();
+        acc.LatestQualityBad = StatusCode.IsBad(value.StatusCode);
+
+        switch (target.VariableName)
+        {
+            case "StateCur":
+                acc.StateCur = Convert.ToUInt32(value.Value);
+                break;
+            case "ProcedureCur":
+                acc.ProcedureCur = Convert.ToInt32(value.Value);
+                break;
+            case "ProcedureReq":
+                acc.ProcedureReq = Convert.ToInt32(value.Value);
+                break;
+            case "StateOffAct":
+                acc.OperationOff = Convert.ToBoolean(value.Value);
+                break;
+            case "StateOpAct":
+                acc.OperationOperator = Convert.ToBoolean(value.Value);
+                break;
+            case "StateAutAct":
+                acc.OperationAutomatic = Convert.ToBoolean(value.Value);
+                break;
+            case "StateChannel":
+                acc.OperationChannel = ChannelInfo.From(Convert.ToUInt32(value.Value));
+                break;
+            case "SrcIntAct":
+                acc.SourceInternal = Convert.ToBoolean(value.Value);
+                break;
+            case "SrcExtAct":
+                acc.SourceExternal = Convert.ToBoolean(value.Value);
+                break;
+            case "SrcChannel":
+                acc.SourceChannel = ChannelInfo.From(Convert.ToUInt32(value.Value));
+                break;
+            // WQC and OSLevel feed only LastUpdateUtc/LatestQualityBad above; no display field of
+            // their own in this phase (design spec §2.3).
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static PeaConnectionOptions BuildOptions(EndpointCandidate endpoint, PeaModel model)
+    {
+        var name = string.IsNullOrWhiteSpace(model.ModuleName) ? "Aml.Editor.Plugin.MtpControl" : model.ModuleName;
+
+        return new PeaConnectionOptions(
+            EndpointUrl: endpoint.Url,
+            SecurityMode: MessageSecurityMode.None,
+            SecurityPolicyUri: SecurityPolicies.None,
+            Identity: PeaUserIdentity.Anonymous,
+            ApplicationName: name,
+            SessionName: name,
+            SessionTimeout: TimeSpan.FromSeconds(60),
+            InitialConnect: RetryOptions.Default,
+            Subscription: SubscriptionOptions.Default,
+            Pki: PkiPaths.Default);
+    }
+
+    private async Task SafeDisposeConnectionAsync()
+    {
+        if (_connection is null) return;
+        var connection = _connection;
+        _connection = null;
+        await connection.DisposeAsync();
+    }
+
+    private sealed record RoutingTarget(string ServiceRefId, string VariableName);
+
+    private sealed class Accumulator
+    {
+        public uint? StateCur;
+        public int? ProcedureCur;
+        public int? ProcedureReq;
+        public DateTimeOffset? LastUpdateUtc;
+        public bool LatestQualityBad;
+        public bool? OperationOff, OperationOperator, OperationAutomatic;
+        public ChannelInfo? OperationChannel;
+        public bool? SourceInternal, SourceExternal;
+        public ChannelInfo? SourceChannel;
+
+        public ServiceSnapshot ToSnapshot(bool isStale) => new(
+            StateCur is { } s ? ServiceStateInfo.From(s) : null,
+            new ProcedureSnapshot(ProcedureCur, ProcedureReq),
+            new ModeSnapshot(
+                DeriveActive(OperationOff, "Off", OperationOperator, "Operator", OperationAutomatic, "Automatic"),
+                OperationChannel),
+            new ModeSnapshot(
+                DeriveActive(SourceInternal, "Int", SourceExternal, "Ext", null, null),
+                SourceChannel),
+            isStale);
+
+        /// <summary>Exactly one true flag names the active mode; zero or more than one is unknown —
+        /// a PEA violating its own invariant is shown as unknown, never guessed.</summary>
+        private static string? DeriveActive(bool? a, string aName, bool? b, string bName, bool? c, string? cName)
+        {
+            var trueCount = 0;
+            string? active = null;
+
+            if (a == true) { trueCount++; active = aName; }
+            if (b == true) { trueCount++; active = bName; }
+            if (c == true) { trueCount++; active = cName; }
+
+            return trueCount == 1 ? active : null;
+        }
+    }
+}
