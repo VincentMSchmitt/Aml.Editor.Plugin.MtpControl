@@ -23,15 +23,30 @@ by a code review during the 2026-07-29 model-extraction plan and consciously not
   Related: a malformed `Access` silently parses to `0`, unlike a missing `Identifier`/`Namespace`
   which skips the node and records a warning.
 
+## Accepted by design
+
+- **No automated coverage of the real OPC UA session, subscription or reconnect path.** The
+  consequence of targeting the Festo PA Toolkit alone rather than also building a mock MTP OPC UA
+  server (spec §9, §11). `FakePeaConnection` covers the state machine, gating, arming and
+  staleness with no server; everything below `IPeaConnection` — certificate handling,
+  `SessionReconnectHandler`, real subscriptions — is verified only by `docs/MANUAL_TEST.md` on
+  Windows. **This is the largest single risk in the design.** Keep the seam at `IPeaConnection`
+  sharp enough that the untested surface stays small.
+
 ## Accepted, matching the proven baseline
 
-- **The packed `deps.json` names five runtime assemblies not inside the package**
+- **The packed `deps.json` names nine runtime assemblies not bundled inside the package**
   (`Aml.Engine.Resources.dll`, `System.Text.Json.dll`, `System.IO.Packaging.dll`,
-  `System.IO.Pipelines.dll`, `System.Text.Encodings.Web.dll`, plus a `runtimes/browser` asset).
-  The shipping `Aml.Editor.Plugin.MtpVerification` package has the byte-identical set, so this is
-  the proven-working baseline rather than a regression — but it is the mechanism by which a future
-  dependency change could silently break plugin loading. Re-check it whenever a package reference
-  is added.
+  `System.IO.Pipelines.dll`, `System.Text.Encodings.Web.dll`, plus a `runtimes/browser` asset,
+  and the four OPC UA assemblies: `Opc.Ua.Client.dll`, `Opc.Ua.Configuration.dll`,
+  `Opc.Ua.Core.dll`, `Opc.Ua.Security.Certificates.dll`).
+  This is correct behavior: dependencies are resolved by NuGet when the package is installed,
+  not bundled inside the nupkg. The shipping `Aml.Editor.Plugin.MtpVerification` package follows
+  the same pattern. On 2026-07-30, `OPCFoundation.NetStandard.Opc.Ua.Client` and
+  `OPCFoundation.NetStandard.Opc.Ua.Configuration` v1.5.377.21 were added to the Core project
+  without `PrivateAssets` or `ExcludeAssets` attributes — verified on 2026-07-30 that both
+  packages now appear in the nupkg's `deps.json` with all transitive dependencies properly listed,
+  confirming they will be resolved at package install time.
 
 - **`Core`'s `Aml.Engine` reference is unrestricted** (no `PrivateAssets`/`ExcludeAssets`), which is
   what pulls those transitive assemblies into `bin/Debug`. Identical to the sibling plugin.
