@@ -54,7 +54,7 @@ public class PeaControllerLifecycleTests
         controller.LoadDocument(FixtureLoader.Bohrmodul());
 
         var only = Assert.Single(controller.EndpointCandidates);
-        Assert.Equal("opc.tcp://192.168.2.20:4840", only.Url);
+        Assert.Equal("opc.tcp://localhost:4840", only.Url);
     }
 
     [Fact]

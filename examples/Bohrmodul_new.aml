@@ -66,7 +66,7 @@
             <Attribute Name="Endpoint" Unit="" AttributeDataType="xs:string">
               <Description>Endpoint URL of the server - like 'opc.tcp://192.186.2.1:5555</Description>
               <DefaultValue></DefaultValue>
-              <Value>opc.tcp://192.168.2.20:4840</Value>
+              <Value>opc.tcp://localhost:4840</Value>
             </Attribute>
             <Attribute Name="MaxSessions" Unit="" AttributeDataType="xs:unsignedInt">
               <Description>Maximum number of client sessions that are supported simultaneously.</Description>

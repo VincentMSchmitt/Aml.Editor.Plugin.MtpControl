@@ -18,7 +18,7 @@ public class ExtractionMatrixTests
     public static TheoryData<string, int, int, int, string> Fixtures => new()
     {
         // file, services, procedures, total nodes, endpoints (comma-joined, in document order)
-        { "Bohrmodul_new.aml",              5, 7, 210, "opc.tcp://192.168.2.20:4840" },
+        { "Bohrmodul_new.aml",              5, 7, 210, "opc.tcp://localhost:4840" },
         { "Stempelmodul.aml",               1, 1,  42, "opc.tcp://192.168.2.20:4840" },
         { "Compressor_0.0.1_2.0.0.aml",     2, 3,  84, "opc.tcp://192.168.0.1:4840"  },
         { "Electrolyzer_0.0.1_1.0.0.aml",   1, 1,  42, "opc.tcp://192.168.0.7:4840"  },

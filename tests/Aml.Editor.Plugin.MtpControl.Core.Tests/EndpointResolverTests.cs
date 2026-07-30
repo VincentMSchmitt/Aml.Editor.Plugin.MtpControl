@@ -15,7 +15,7 @@ public class EndpointResolverTests
         var candidates = EndpointResolver.Resolve(FixtureLoader.Bohrmodul());
 
         var only = Assert.Single(candidates);
-        Assert.Equal("opc.tcp://192.168.2.20:4840", only.Url);
+        Assert.Equal("opc.tcp://localhost:4840", only.Url);
         Assert.Equal("CPX_CEC", only.ElementName);
         Assert.False(string.IsNullOrWhiteSpace(only.ElementId));
     }

@@ -15,11 +15,13 @@ public sealed record ServiceSnapshot(
     ProcedureSnapshot Procedure,
     ModeSnapshot OperationMode,
     ModeSnapshot SourceMode,
-    bool IsStale)
+    bool IsStale,
+    CommandPermissions? CommandEn)
 {
     /// <summary>Extracted but never subscribed to yet — before the first connect.</summary>
     public static ServiceSnapshot Empty { get; } =
-        new(null, new ProcedureSnapshot(null, null), ModeSnapshot.Empty, ModeSnapshot.Empty, IsStale: true);
+        new(null, new ProcedureSnapshot(null, null), ModeSnapshot.Empty, ModeSnapshot.Empty,
+            IsStale: true, CommandEn: null);
 }
 
 public sealed record ProcedureSnapshot(int? CurrentId, int? RequestedId);

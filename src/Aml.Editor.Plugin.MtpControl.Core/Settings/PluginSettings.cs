@@ -14,4 +14,8 @@ public sealed class PluginSettings
 
     /// <summary>Start the panel in Monitor rather than Control mode. Spec §7.4.</summary>
     public bool StartInMonitorMode { get; set; } = true;
+
+    /// <summary>Ask before Stop/Abort/Hold. No Settings-window toggle exists yet (phase 7) — this
+    /// is honored from the moment it's loaded, same as StartInMonitorMode.</summary>
+    public bool ConfirmDisruptiveCommands { get; set; } = true;
 }

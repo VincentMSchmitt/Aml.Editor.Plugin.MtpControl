@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using Aml.Editor.Plugin.Contracts;
 using Aml.Editor.Plugin.WPFBase;
 using Aml.Editor.Plugin.MtpControl.ViewModels;
@@ -48,6 +49,12 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, ISuppo
     public void DocumentUnLoaded() => _viewModel.OnDocumentClosed();
 
     public void ApplicationClose() { }
+
+    private void ProcedureOption_Selected(object sender, RoutedEventArgs e)
+    {
+        if (sender is ComboBoxItem { DataContext: ProcedureOptionViewModel option } && option.Select.CanExecute(null))
+            option.Select.Execute(null);
+    }
 
     public void OnThemeChanged(ApplicationTheme theme)
     {

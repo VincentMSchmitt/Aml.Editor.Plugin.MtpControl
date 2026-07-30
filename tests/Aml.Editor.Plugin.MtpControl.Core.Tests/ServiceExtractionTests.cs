@@ -87,7 +87,7 @@ public class ServiceExtractionTests
         var model = Extract(FixtureLoader.Bohrmodul());
 
         var endpoint = Assert.Single(model.EndpointCandidates);
-        Assert.Equal("opc.tcp://192.168.2.20:4840", endpoint.Url);
+        Assert.Equal("opc.tcp://localhost:4840", endpoint.Url);
     }
 
     [Fact]

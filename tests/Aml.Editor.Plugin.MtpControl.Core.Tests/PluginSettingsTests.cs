@@ -22,6 +22,7 @@ public class PluginSettingsTests : IDisposable
         Assert.True(settings.OpenAmlInEditor);
         Assert.True(settings.WriteEndpointToMtp);
         Assert.True(settings.StartInMonitorMode);
+        Assert.True(settings.ConfirmDisruptiveCommands);
     }
 
     [Fact]
@@ -32,12 +33,14 @@ public class PluginSettingsTests : IDisposable
         {
             OpenAmlInEditor = false,
             WriteEndpointToMtp = false,
-            StartInMonitorMode = false
+            StartInMonitorMode = false,
+            ConfirmDisruptiveCommands = false
         });
 
         var reloaded = store.Load();
         Assert.False(reloaded.OpenAmlInEditor);
         Assert.False(reloaded.WriteEndpointToMtp);
         Assert.False(reloaded.StartInMonitorMode);
+        Assert.False(reloaded.ConfirmDisruptiveCommands);
     }
 }

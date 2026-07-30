@@ -36,6 +36,10 @@ internal sealed class FakePeaConnection : IPeaConnection
             subscription.Deliver(node, value);
     }
 
+    /// <summary>Fires StateChanged without going through Connect/Disconnect — simulates an
+    /// unsolicited runtime transition (a reconnect or fault) for arming tests.</summary>
+    internal void SimulateConnectionStateChange(ConnectionState state) => Transition(state);
+
     public Task<NodeResolutionReport> ConnectAsync(PeaModel model, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(model);

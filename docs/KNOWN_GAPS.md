@@ -53,6 +53,68 @@ by a code review during the 2026-07-29 model-extraction plan and consciously not
   Inherited from the copied reader and currently unused; do not bind a UI to the former.
   Related: `MtpContext.MtpVersion` is always `null`.
 
+## From the commands/arming/gating review (2026-07-30)
+
+Deferred as Minor by task-level or final-review during the phase-5 (commands, arming, gating)
+implementation. None block merge; each was independently reviewed and judged non-blocking, not
+just deprioritized.
+
+- **`ConnectAsync` doesn't guard against a reentrant double-connect.** If `ConnectAsync` were ever
+  called again while a connection is already live, the old connection's `StateChanged` subscription
+  would leak rather than being unsubscribed first. Not reachable from the current UI (Connect
+  disables itself once `Connecting`/`Connected`), but worth a guard if a second call path is ever
+  added. `PeaController.cs`, `ConnectAsync`.
+- **`OperationModeTarget.Off` and `SourceModeTarget.Internal` have no direct write-path test
+  coverage** — `WriteOperationModeAsync`/`WriteSourceModeAsync` are only exercised with
+  `.Automatic`/`.Operator` and `.External` respectively. `PeaControllerWriteTests.cs`.
+- **`RequireNode` throws `InvalidOperationException` instead of `CommandNotPermittedException`**
+  when `Model` is null — unreachable in practice (`Connected` state implies a loaded model), but
+  inconsistent with the rest of the gating surface's exception type. `PeaController.cs`,
+  `RequireNode`.
+- **`CanWriteProcedure`/`CanWriteMode` don't verify the target node exists on the service** before
+  returning `true` — `RequireNode` throws on click instead of the button never being enabled. All
+  16 example fixtures declare every relevant variable so this isn't currently exercisable, but
+  `ServiceModel`'s own contract promises a service with missing nodes renders
+  present-but-uncontrollable, not clickable-then-erroring. `PeaController.cs`.
+- **`PeaController.DisposeAsync` doesn't reset `State`/`Armed`** when nulling `_connection`,
+  leaving `Armed == Control && State == Connected && _connection == null` reachable in principle.
+  Unreachable today since nothing disposes the controller. `PeaController.cs`.
+- **`UpdateServiceRows`'s row lookup is O(n·m)** (a `FirstOrDefault` scan per service, per refresh
+  tick). Fine at MTP-scale service counts; a `Dictionary<string, ServiceRowViewModel>` would scale
+  better if that changes. `PeaPanelViewModel.cs`.
+- **`SelectedService` isn't cleared when its underlying service disappears from the model** — only
+  `SelectedServiceDetail` is nulled. Pre-dates the phase-5 selection-loss fix; not a regression from
+  it. `PeaPanelViewModel.cs`.
+- **`AvailableEndpoints` still clears-and-rebuilds every refresh tick** — the same bug class the
+  phase-5 selection-loss fix addressed for `Services`/`SelectedServiceDetail`, one binding over. On
+  a multi-endpoint MTP, this can null `SelectedEndpoint` once connected. `PeaPanelViewModel.cs`.
+- **The procedure dropdown is half-wired.** `SelectedValuePath="ProcedureId"` is set but nothing
+  binds `SelectedValue`/`SelectedItem`, so the dropdown never visually reflects the active procedure
+  and always renders blank; it also has no `IsEnabled` binding, so it's clickable while disarmed
+  (the click silently no-ops via `CanExecute`, but the ComboBox still visually adopts the
+  selection). `PluginView.xaml`, the procedure `ComboBox`.
+- **`ComboBoxItem.Selected` `EventSetter` triggers the procedure write**, which is a bit fragile
+  against WPF virtualization/container-recycling noise compared to a dedicated selection-changed
+  binding. Low risk, no `SelectedItem` binding to cause a spurious initial fire. `PluginView.xaml`.
+- **`RelayCommand` has no `onError` channel**, unlike `AsyncRelayCommand`. `ArmCommand` wraps
+  `PeaController.Arm()`, which throws `InvalidOperationException` if not connected — practically
+  unreachable today since `canExecute` already requires `Connected`, but inconsistent with the
+  `AsyncRelayCommand.onError` discipline established elsewhere. `Commands/RelayCommand.cs`.
+- **`DisarmCommand`'s `canExecute` is `IsArmed`**, not "always enabled" as parent spec §3.2
+  describes. Benign since `Disarm()` is already a no-op when already `Monitor` — the greyed button
+  just doubles as a current-state indicator. Worth reconciling the code or the spec.
+  `PeaPanelViewModel.cs`.
+- **`docs/MANUAL_TEST.md`'s phase-5 section doesn't exercise `StartInMonitorMode: false` or
+  `ConfirmDisruptiveCommands: false` directly** — no checklist step sets either in `settings.json`
+  and confirms the resulting behavior. Both are honored by code (verified by the final review's fix
+  wave) but not yet manually exercised end-to-end.
+- **`ArmCommand`/`DisarmCommand` use `{ get; private set; } = null!`** where the pre-existing
+  `ConnectCommand`/`DisconnectCommand` pattern (`{ get; }`, no null-forgiving operator) would have
+  worked identically for the same single-constructor-assignment shape. Cosmetic only.
+  `PeaPanelViewModel.cs`.
+- **`PluginView.xaml` declares one unused `RowDefinition`** in the service-detail grid (8 declared,
+  7 used). Harmless — `Auto` with no content contributes zero height.
+
 ## Unverified
 
 - **Nothing has confirmed the AML Editor actually lists and loads this package.** There is no

@@ -24,7 +24,7 @@ public sealed class PeaController : IAsyncDisposable
         "StateCur", "ProcedureCur", "ProcedureReq",
         "StateChannel", "StateOffAct", "StateOpAct", "StateAutAct",
         "SrcChannel", "SrcIntAct", "SrcExtAct",
-        "WQC", "OSLevel"
+        "WQC", "OSLevel", "CommandEn"
     ];
 
     private readonly Func<PeaConnectionOptions, IPeaConnection> _connectionFactory;
@@ -34,16 +34,39 @@ public sealed class PeaController : IAsyncDisposable
 
     private IPeaConnection? _connection;
 
-    public PeaController(Func<PeaConnectionOptions, IPeaConnection>? connectionFactory = null, TimeProvider? timeProvider = null)
+    public PeaController(
+        Func<PeaConnectionOptions, IPeaConnection>? connectionFactory = null,
+        TimeProvider? timeProvider = null,
+        ArmedState initialArmedState = ArmedState.Monitor)
     {
         _connectionFactory = connectionFactory
             ?? (_ => throw new InvalidOperationException("No connection factory configured."));
         _timeProvider = timeProvider ?? TimeProvider.System;
+        Armed = initialArmedState;
     }
 
     public PeaControllerState State { get; private set; } = PeaControllerState.Idle;
 
     public PeaModel? Model { get; private set; }
+
+    public ArmedState Armed { get; private set; }
+
+    /// <summary>Throws unless a connection is live — arming with nothing connected is meaningless.</summary>
+    public void Arm()
+    {
+        if (State != PeaControllerState.Connected)
+            throw new InvalidOperationException("Cannot arm without a live connection.");
+        Armed = ArmedState.Control;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Always allowed; a no-op if already Monitor.</summary>
+    public void Disarm()
+    {
+        if (Armed == ArmedState.Monitor) return;
+        Armed = ArmedState.Monitor;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     public IReadOnlyList<EndpointCandidate> EndpointCandidates => Model?.EndpointCandidates ?? [];
 
@@ -68,6 +91,7 @@ public sealed class PeaController : IAsyncDisposable
     public void LoadDocument(CAEXDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
+        Disarm();
 
         var result = MtpModelExtractor.Extract(document);
         _accumulators.Clear();
@@ -91,6 +115,7 @@ public sealed class PeaController : IAsyncDisposable
 
     public void UnloadDocument()
     {
+        Disarm();
         Model = null;
         ExtractionError = null;
         ConnectionError = null;
@@ -113,6 +138,7 @@ public sealed class PeaController : IAsyncDisposable
         var options = BuildOptions(endpoint, Model);
         var connection = _connectionFactory(options);
         _connection = connection;
+        connection.StateChanged += OnConnectionStateChanged;
 
         try
         {
@@ -139,6 +165,7 @@ public sealed class PeaController : IAsyncDisposable
 
     public async Task DisconnectAsync(CancellationToken ct)
     {
+        Disarm();
         if (_connection is not null)
         {
             await _connection.DisconnectAsync(ct);
@@ -152,7 +179,99 @@ public sealed class PeaController : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    public bool CanIssueCommand(string serviceRefId, ServiceCommand cmd)
+    {
+        if (!IsControlReady(serviceRefId, out var snapshot)) return false;
+        return snapshot.CommandEn is { } permissions
+            && permissions.Permits(cmd)
+            && snapshot.OperationMode.Active == "Operator";
+    }
+
+    public bool CanWriteProcedure(string serviceRefId)
+    {
+        if (!IsControlReady(serviceRefId, out var snapshot)) return false;
+        return snapshot.OperationMode.Active == "Operator";
+    }
+
+    /// <summary>Arming, connection and staleness only — no operation-mode check. Gating a mode
+    /// switch on already being in Operator mode would make it impossible to ever leave Automatic
+    /// (design spec §2.2).</summary>
+    public bool CanWriteMode(string serviceRefId) => IsControlReady(serviceRefId, out _);
+
+    public async Task WriteCommandAsync(string serviceRefId, ServiceCommand cmd, CancellationToken ct)
+    {
+        if (!CanIssueCommand(serviceRefId, cmd))
+            throw new CommandNotPermittedException(
+                $"Command '{cmd}' is not currently permitted for service '{serviceRefId}'.");
+
+        var node = RequireNode(serviceRefId, "CommandOp");
+        await _connection!.WriteAsync(node, (uint)cmd, ct);
+    }
+
+    public async Task WriteProcedureAsync(string serviceRefId, int procedureId, CancellationToken ct)
+    {
+        if (!CanWriteProcedure(serviceRefId))
+            throw new CommandNotPermittedException(
+                $"Procedure selection is not currently permitted for service '{serviceRefId}'.");
+
+        var node = RequireNode(serviceRefId, "ProcedureOp");
+        await _connection!.WriteAsync(node, procedureId, ct);
+    }
+
+    public async Task WriteOperationModeAsync(string serviceRefId, OperationModeTarget target, CancellationToken ct)
+    {
+        if (!CanWriteMode(serviceRefId))
+            throw new CommandNotPermittedException(
+                $"Operation mode cannot currently be written for service '{serviceRefId}'.");
+
+        var variableName = target switch
+        {
+            OperationModeTarget.Off => "StateOffOp",
+            OperationModeTarget.Operator => "StateOpOp",
+            OperationModeTarget.Automatic => "StateAutOp",
+            _ => throw new ArgumentOutOfRangeException(nameof(target))
+        };
+        var node = RequireNode(serviceRefId, variableName);
+        await _connection!.WriteAsync(node, true, ct);
+    }
+
+    public async Task WriteSourceModeAsync(string serviceRefId, SourceModeTarget target, CancellationToken ct)
+    {
+        if (!CanWriteMode(serviceRefId))
+            throw new CommandNotPermittedException(
+                $"Source mode cannot currently be written for service '{serviceRefId}'.");
+
+        var variableName = target switch
+        {
+            SourceModeTarget.Internal => "SrcIntOp",
+            SourceModeTarget.External => "SrcExtOp",
+            _ => throw new ArgumentOutOfRangeException(nameof(target))
+        };
+        var node = RequireNode(serviceRefId, variableName);
+        await _connection!.WriteAsync(node, true, ct);
+    }
+
     public async ValueTask DisposeAsync() => await SafeDisposeConnectionAsync();
+
+    private bool IsControlReady(string serviceRefId, out ServiceSnapshot snapshot)
+    {
+        snapshot = ServiceSnapshot.Empty;
+        if (Armed != ArmedState.Control || State != PeaControllerState.Connected) return false;
+        var current = Snapshot;
+        if (current is null || !current.ByServiceRefId.TryGetValue(serviceRefId, out var found)) return false;
+        snapshot = found;
+        return !found.IsStale;
+    }
+
+    private NodeRef RequireNode(string serviceRefId, string variableName)
+    {
+        var service = Model?.Services.FirstOrDefault(s => s.RefId == serviceRefId)
+            ?? throw new InvalidOperationException($"No loaded service with RefId '{serviceRefId}'.");
+        return service.Nodes.TryGetValue(variableName, out var node)
+            ? node
+            : throw new CommandNotPermittedException(
+                $"Service '{serviceRefId}' does not declare '{variableName}'.");
+    }
 
     private bool IsStale(Accumulator acc) =>
         acc.LastUpdateUtc is not { } last
@@ -219,6 +338,9 @@ public sealed class PeaController : IAsyncDisposable
             case "SrcChannel":
                 acc.SourceChannel = ChannelInfo.From(Convert.ToUInt32(value.Value));
                 break;
+            case "CommandEn":
+                acc.CommandEn = CommandPermissions.From(Convert.ToUInt32(value.Value));
+                break;
             // WQC and OSLevel feed only LastUpdateUtc/LatestQualityBad above; no display field of
             // their own in this phase (design spec §2.3).
         }
@@ -243,11 +365,22 @@ public sealed class PeaController : IAsyncDisposable
             Pki: PkiPaths.Default);
     }
 
+    private void OnConnectionStateChanged(object? sender, ConnectionStateChangedEventArgs e)
+    {
+        if (e.State is ConnectionState.Reconnecting or ConnectionState.Faulted)
+        {
+            Disarm();
+            State = PeaControllerState.Faulted;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private async Task SafeDisposeConnectionAsync()
     {
         if (_connection is null) return;
         var connection = _connection;
         _connection = null;
+        connection.StateChanged -= OnConnectionStateChanged;
         await connection.DisposeAsync();
     }
 
@@ -264,6 +397,7 @@ public sealed class PeaController : IAsyncDisposable
         public ChannelInfo? OperationChannel;
         public bool? SourceInternal, SourceExternal;
         public ChannelInfo? SourceChannel;
+        public CommandPermissions? CommandEn;
 
         public ServiceSnapshot ToSnapshot(bool isStale) => new(
             StateCur is { } s ? ServiceStateInfo.From(s) : null,
@@ -274,7 +408,8 @@ public sealed class PeaController : IAsyncDisposable
             new ModeSnapshot(
                 DeriveActive(SourceInternal, "Int", SourceExternal, "Ext", null, null),
                 SourceChannel),
-            isStale);
+            isStale,
+            CommandEn);
 
         /// <summary>Exactly one true flag names the active mode; zero or more than one is unknown —
         /// a PEA violating its own invariant is shown as unknown, never guessed.</summary>

@@ -76,6 +76,43 @@ phase 3's checks).
     `RejectingTrustDecider`, not a crash — proving `AsyncRelayCommand`'s `onError` actually catches
     `CertificateRejectedException` rather than taking down the editor.
 
+## Phase 5 — commands, arming, gating
+
+Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
+phases 3-4's checks).
+
+1. Select a service, then watch it stay selected while values keep updating live for at least 10
+   seconds. This is the one check that would have caught the read-only-panel-era selection bug
+   this phase fixed — it's worth doing even briefly before the rest of this list.
+2. With a connection live, press Control. Confirm the "⚠ CONTROL ARMED" banner appears and every
+   command button's tooltip reason changes accordingly. Press Monitor — banner disappears, buttons
+   disable again.
+3. Auto-disarm: arm, then Disconnect. Confirm the banner is gone and, on reconnecting, the panel
+   starts back in Monitor. Arm again, then pull the network cable — confirm the banner disappears
+   as soon as the connection reports Reconnecting/Faulted, not only after the staleness window
+   elapses. Arm again, then load a different document (`Stempelmodul.aml`) — confirm the banner
+   is gone immediately.
+4. Arm, select a service in Operator mode. Confirm each of the 10 command buttons' enabled/disabled
+   state matches what the vendor HMI shows for that command right now (cross-check `CommandEn`).
+5. Issue Start (or whichever command `CommandEn` currently permits) and confirm it takes effect on
+   the vendor HMI, then confirm the panel's own state text updates once the PEA reports it back —
+   no error dialog, no interrupt.
+6. Issue Stop, Abort or Hold and confirm the Yes/No confirmation dialog appears, names the service
+   and its current state; No does nothing, Yes proceeds. Issue Reset (or any command outside that
+   set) and confirm no dialog appears.
+7. Switch the service to Automatic mode via the toolkit/HMI. Confirm the command buttons grey out
+   with the "PEA is in Automatic mode" tooltip, but the Off/Oper/Auto mode toggles stay enabled —
+   this is the check for design spec §2.2's correction: use the panel itself to switch back to
+   Operator, confirming a mode write actually succeeds while not already in Operator mode.
+8. Procedure dropdown: pick a different procedure than the currently active one; confirm it's
+   requested (watch `ProcedureReq` change on the HMI) without a confirmation dialog.
+9. Source mode: toggle Int/Ext from the panel and confirm the HMI's active source and
+   `SrcChannel` reading track the change.
+10. Cable-pull while armed: confirm command/procedure/mode controls disable within
+    `PeaController.StalenessWindow` (5 seconds), not just the status dot greying — and confirm the
+    banner is gone too (covered by step 3, but worth re-checking here with controls mid-interaction).
+
 ## Not yet testable
 
-Arming, command gating and the settings window do not exist yet.
+The settings window does not exist yet — `StartInMonitorMode` and `ConfirmDisruptiveCommands` are
+honored from `settings.json` but have no in-app UI to change them.

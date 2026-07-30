@@ -1,9 +1,12 @@
 using System.Collections.ObjectModel;
+using System.Windows;
 using System.Windows.Threading;
 using Aml.Editor.Plugin.MtpControl.Commands;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
+using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
+using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Trust;
 using Aml.Engine.CAEX;
 
@@ -23,16 +26,26 @@ public sealed class PeaPanelViewModel : ViewModelBase
     private EndpointCandidate? _selectedEndpoint;
     private ServiceRowViewModel? _selectedService;
     private ServiceDetailViewModel? _selectedServiceDetail;
+    private readonly bool _confirmDisruptiveCommands;
+    private readonly bool _startInMonitorMode;
 
     public PeaPanelViewModel(Dispatcher dispatcher)
     {
         _dispatcher = dispatcher;
+
+        var settingsPath = SettingsPath.InRoamingAppData("Aml.Editor.Plugin.MtpControl");
+        var settings = new JsonSettingsStore<PluginSettings>(settingsPath).Load();
+        _confirmDisruptiveCommands = settings.ConfirmDisruptiveCommands;
+        _startInMonitorMode = settings.StartInMonitorMode;
+
         _controller = new PeaController(options => new PeaConnection(options, new RejectingTrustDecider()));
         _controller.Changed += (_, _) => _dispatcher.Invoke(Refresh);
 
         ConnectCommand = new AsyncRelayCommand(ConnectAsync, () => CanConnect, ex => ErrorText = ex.Message);
         DisconnectCommand = new AsyncRelayCommand(
             () => _controller.DisconnectAsync(CancellationToken.None), () => CanDisconnect, ex => ErrorText = ex.Message);
+        ArmCommand = new RelayCommand(_controller.Arm, () => _controller.State == PeaControllerState.Connected && !IsArmed);
+        DisarmCommand = new RelayCommand(_controller.Disarm, () => IsArmed);
 
         Refresh();
     }
@@ -74,6 +87,12 @@ public sealed class PeaPanelViewModel : ViewModelBase
     public AsyncRelayCommand ConnectCommand { get; }
 
     public AsyncRelayCommand DisconnectCommand { get; }
+
+    public bool IsArmed => _controller.Armed == ArmedState.Control;
+
+    public RelayCommand ArmCommand { get; private set; } = null!;
+
+    public RelayCommand DisarmCommand { get; private set; } = null!;
 
     private bool CanConnect =>
         _controller.State == PeaControllerState.Extracted
@@ -119,12 +138,14 @@ public sealed class PeaPanelViewModel : ViewModelBase
         }
     }
 
-    private Task ConnectAsync()
+    private async Task ConnectAsync()
     {
         var endpoint = _controller.EndpointCandidates.Count == 1
             ? _controller.EndpointCandidates[0]
             : SelectedEndpoint!;
-        return _controller.ConnectAsync(endpoint, CancellationToken.None);
+        await _controller.ConnectAsync(endpoint, CancellationToken.None);
+
+        if (!_startInMonitorMode) _controller.Arm();
     }
 
     private void Refresh()
@@ -148,27 +169,46 @@ public sealed class PeaPanelViewModel : ViewModelBase
             _ => string.Empty
         };
 
-        Services.Clear();
-        if (_controller.Model is not null && _controller.Snapshot is { } snapshot)
-        {
-            foreach (var service in _controller.Model.Services)
-            {
-                var serviceSnapshot = snapshot.ByServiceRefId.TryGetValue(service.RefId, out var s)
-                    ? s
-                    : ServiceSnapshot.Empty;
-                Services.Add(new ServiceRowViewModel(service.RefId, service.DisplayName, serviceSnapshot));
-            }
-        }
-
+        UpdateServiceRows();
         UpdateSelectedDetail();
 
         ConnectCommand.RaiseCanExecuteChanged();
         DisconnectCommand.RaiseCanExecuteChanged();
+        ArmCommand.RaiseCanExecuteChanged();
+        DisarmCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(IsArmed));
     }
 
     private string CurrentEndpointUrl() =>
         (_controller.EndpointCandidates.Count == 1 ? _controller.EndpointCandidates[0] : SelectedEndpoint)?.Url
         ?? string.Empty;
+
+    private void UpdateServiceRows()
+    {
+        if (_controller.Model is null || _controller.Snapshot is not { } snapshot)
+        {
+            Services.Clear();
+            return;
+        }
+
+        var currentRefIds = new HashSet<string>();
+        foreach (var service in _controller.Model.Services)
+        {
+            currentRefIds.Add(service.RefId);
+            var serviceSnapshot = snapshot.ByServiceRefId.TryGetValue(service.RefId, out var s)
+                ? s
+                : ServiceSnapshot.Empty;
+
+            var existing = Services.FirstOrDefault(row => row.RefId == service.RefId);
+            if (existing is not null)
+                existing.UpdateSnapshot(serviceSnapshot);
+            else
+                Services.Add(new ServiceRowViewModel(service.RefId, service.DisplayName, serviceSnapshot));
+        }
+
+        for (var i = Services.Count - 1; i >= 0; i--)
+            if (!currentRefIds.Contains(Services[i].RefId)) Services.RemoveAt(i);
+    }
 
     private void UpdateSelectedDetail()
     {
@@ -179,8 +219,28 @@ public sealed class PeaPanelViewModel : ViewModelBase
         }
 
         var service = _controller.Model.Services.FirstOrDefault(s => s.RefId == SelectedService.RefId);
-        SelectedServiceDetail = service is not null && snapshot.ByServiceRefId.TryGetValue(service.RefId, out var serviceSnapshot)
-            ? new ServiceDetailViewModel(service, serviceSnapshot)
-            : null;
+        if (service is null || !snapshot.ByServiceRefId.TryGetValue(service.RefId, out var serviceSnapshot))
+        {
+            SelectedServiceDetail = null;
+            return;
+        }
+
+        if (SelectedServiceDetail is { } current && current.RefId == service.RefId)
+            current.UpdateSnapshot(serviceSnapshot);
+        else
+            SelectedServiceDetail = new ServiceDetailViewModel(
+                service, serviceSnapshot, _controller, ConfirmDisruptiveCommand, ex => ErrorText = ex.Message);
+    }
+
+    private bool ConfirmDisruptiveCommand(ServiceCommand command, string currentStateText, string serviceDisplayName)
+    {
+        if (!_confirmDisruptiveCommands) return true;
+
+        var result = MessageBox.Show(
+            $"{command} '{serviceDisplayName}' while it is {currentStateText}?",
+            "Confirm command",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        return result == MessageBoxResult.Yes;
     }
 }

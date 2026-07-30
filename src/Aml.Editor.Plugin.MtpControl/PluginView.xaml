@@ -18,6 +18,8 @@
                 <ResourceDictionary Source="/MahApps.Metro;component/Styles/Themes/Light.Blue.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <conv:CountGreaterThanOneToVisibilityConverter x:Key="CountGreaterThanOneToVisibility" />
+            <conv:BoolToBoldConverter x:Key="BoolToBoldConverter" />
+            <conv:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
         </ResourceDictionary>
     </aml:PluginControlBase.Resources>
 
@@ -37,6 +39,12 @@
                     <Button Content="Connect" Command="{Binding ConnectCommand}" Margin="0,0,4,0" Padding="8,2" />
                     <Button Content="Disconnect" Command="{Binding DisconnectCommand}" Padding="8,2" />
                 </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="2">
+                    <Button Content="Monitor" Command="{Binding DisarmCommand}" Margin="0,0,4,0" Padding="8,2" />
+                    <Button Content="Control" Command="{Binding ArmCommand}" Padding="8,2" />
+                </StackPanel>
+                <TextBlock Text="⚠ CONTROL ARMED" FontWeight="Bold" Foreground="OrangeRed" Margin="2"
+                           Visibility="{Binding IsArmed, Converter={StaticResource BoolToVisibilityConverter}}" />
             </StackPanel>
         </Border>
 
@@ -64,6 +72,9 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <TextBlock Grid.Row="0" FontWeight="Bold" Margin="0,0,0,6">
@@ -71,10 +82,68 @@
                 <Run Text=" — " />
                 <Run Text="{Binding StateText, Mode=OneWay}" />
             </TextBlock>
-            <TextBlock Grid.Row="1" Text="{Binding ProcedureText}" Margin="0,2" />
-            <TextBlock Grid.Row="2" Text="{Binding OperationModeText}" Margin="0,2" />
-            <TextBlock Grid.Row="3" Text="{Binding SourceModeText}" Margin="0,2" />
-            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,6,0,0">
+
+            <ItemsControl Grid.Row="1" ItemsSource="{Binding Commands}" Margin="0,0,0,4">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:ServiceCommandButtonViewModel}">
+                        <Button Content="{Binding Label}" Command="{Binding Command}"
+                                ToolTip="{Binding DisabledReasonText}" ToolTipService.ShowOnDisabled="True"
+                                Margin="0,0,4,4" Padding="6,2" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,2">
+                <TextBlock Text="Procedure:" Margin="0,0,4,0" VerticalAlignment="Center" />
+                <ComboBox ItemsSource="{Binding Procedures}" DisplayMemberPath="Name"
+                          SelectedValuePath="ProcedureId" Width="120">
+                    <ComboBox.ItemContainerStyle>
+                        <Style TargetType="ComboBoxItem">
+                            <EventSetter Event="Selected" Handler="ProcedureOption_Selected" />
+                        </Style>
+                    </ComboBox.ItemContainerStyle>
+                </ComboBox>
+            </StackPanel>
+            <TextBlock Grid.Row="3" Text="{Binding ProcedureText}" Margin="0,2" />
+
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,2">
+                <TextBlock Text="{Binding OperationModeText}" Margin="0,0,8,0" />
+                <ItemsControl ItemsSource="{Binding OperationModeOptions}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:ModeOptionViewModel}">
+                            <Button Content="{Binding Label}" Command="{Binding Select}"
+                                    FontWeight="{Binding IsActive, Converter={StaticResource BoolToBoldConverter}}"
+                                    Margin="0,0,2,0" Padding="4,1" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,2">
+                <TextBlock Text="{Binding SourceModeText}" Margin="0,0,8,0" />
+                <ItemsControl ItemsSource="{Binding SourceModeOptions}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:ModeOptionViewModel}">
+                            <Button Content="{Binding Label}" Command="{Binding Select}"
+                                    FontWeight="{Binding IsActive, Converter={StaticResource BoolToBoldConverter}}"
+                                    Margin="0,0,2,0" Padding="4,1" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Grid.Row="6" Orientation="Horizontal" Margin="0,6,0,0">
                 <TextBlock Text="{Binding OperationChannelText}" Margin="0,0,12,0" />
                 <TextBlock Text="{Binding SourceChannelText}" />
             </StackPanel>
