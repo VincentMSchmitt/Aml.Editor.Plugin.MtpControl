@@ -17,12 +17,6 @@ by a code review during the 2026-07-29 model-extraction plan and consciously not
   the panel cannot branch on them. If the UI ever needs to treat "no `ServiceControl` instance"
   differently from "dangling ID link", add a structured reason code before the strings get parsed.
 
-- **`Access` semantics are undocumented.** `NodeRef.Access` is the raw `xs:unsignedByte` from the
-  MTP; both fixtures use only `1` and `3`, and nothing in the spec, the plan or the vault says
-  which bits mean read vs. write. The OPC UA client plan needs this settled.
-  Related: a malformed `Access` silently parses to `0`, unlike a missing `Identifier`/`Namespace`
-  which skips the node and records a warning.
-
 ## Accepted by design
 
 - **No automated coverage of the real OPC UA session, subscription or reconnect path.** The
@@ -32,6 +26,12 @@ by a code review during the 2026-07-29 model-extraction plan and consciously not
   `SessionReconnectHandler`, real subscriptions — is verified only by `docs/MANUAL_TEST.md` on
   Windows. **This is the largest single risk in the design.** Keep the seam at `IPeaConnection`
   sharp enough that the untested surface stays small.
+
+- **The certificate trust decision is awaited synchronously.** `PeaConnection.OnCertificateValidation`
+  calls `GetAwaiter().GetResult()` because the SDK's `CertificateValidation` event is synchronous and
+  has no async form. A WPF decider must therefore marshal to its own Dispatcher internally and must
+  not block on the thread raising the event. The alternative — accept now, ask later — is not
+  available to a security layer.
 
 ## Accepted, matching the proven baseline
 
@@ -68,6 +68,8 @@ by a code review during the 2026-07-29 model-extraction plan and consciously not
   identical to a plugin known to load, which is inference, not observation. Do not publish `0.1.0`
   anywhere a user could install it.
 
-- **Only the `String` node-ID type is exercised.** `NodeIdKind` handles all four MTP types, but
-  both fixtures use `OPCUAStringNodeIDType` exclusively (447/447 and 59/59 items). The `Numeric`,
-  `Guid` and `Opaque` paths are untested against real data.
+- **Only the `String` node-ID type has been seen in real data.** Both fixtures use
+  `OPCUAStringNodeIDType` exclusively (447/447 and 59/59 items). `NodeIdResolverTests` now covers
+  all four `NodeIdKind` encodings (`Numeric`, `Guid`, `Opaque`, `String`) with synthetic `NodeRef`s,
+  including their malformed-identifier failure paths — but `Numeric`/`Guid`/`Opaque` remain
+  untested against a real MTP or a real server, since no available fixture declares them.
