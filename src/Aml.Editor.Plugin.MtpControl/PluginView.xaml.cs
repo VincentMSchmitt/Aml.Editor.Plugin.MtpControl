@@ -2,6 +2,9 @@ using System.Windows;
 using System.Windows.Controls;
 using Aml.Editor.Plugin.Contracts;
 using Aml.Editor.Plugin.WPFBase;
+using Aml.Editor.Plugin.MtpControl.Core.Connection;
+using Aml.Editor.Plugin.MtpControl.Core.Trust;
+using Aml.Editor.Plugin.MtpControl.Trust;
 using Aml.Editor.Plugin.MtpControl.ViewModels;
 using Aml.Engine.CAEX;
 
@@ -54,6 +57,18 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, ISuppo
     {
         if (sender is ComboBoxItem { DataContext: ProcedureOptionViewModel option } && option.Select.CanExecute(null))
             option.Select.Execute(null);
+    }
+
+    private void ManageCertificates_Click(object sender, RoutedEventArgs e)
+    {
+        var store = new CertificateTrustStore(PkiPaths.Default);
+        var viewModel = new CertificateManagerViewModel(store);
+        var main = Application.Current?.MainWindow;
+        var window = new CertificateManagerWindow(viewModel)
+        {
+            Owner = main is { IsLoaded: true } ? main : null
+        };
+        window.Show();
     }
 
     public void OnThemeChanged(ApplicationTheme theme)

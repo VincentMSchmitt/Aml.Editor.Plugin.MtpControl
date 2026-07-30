@@ -38,7 +38,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
         _confirmDisruptiveCommands = settings.ConfirmDisruptiveCommands;
         _startInMonitorMode = settings.StartInMonitorMode;
 
-        _controller = new PeaController(options => new PeaConnection(options, new RejectingTrustDecider()));
+        _controller = new PeaController(options => new PeaConnection(options, new WpfCertificateTrustDecider(dispatcher)));
         _controller.Changed += (_, _) => _dispatcher.Invoke(Refresh);
 
         ConnectCommand = new AsyncRelayCommand(ConnectAsync, () => CanConnect, ex => ErrorText = ex.Message);

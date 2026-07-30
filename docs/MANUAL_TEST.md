@@ -71,10 +71,14 @@ phase 3's checks).
    update, and recover once the cable is reconnected.
 9. `MP_SeparatorType.aml` (or `.mtp`): load it, confirm the endpoint combo box appears with both
    declared servers, Connect stays disabled until one is picked, then connects to the one selected.
-10. Point the panel's declared endpoint at a signing-mode-only OPC UA endpoint (if one is available)
-    and confirm the status line shows the "certificate not trusted" message from
-    `RejectingTrustDecider`, not a crash — proving `AsyncRelayCommand`'s `onError` actually catches
-    `CertificateRejectedException` rather than taking down the editor.
+10. Point the panel's declared endpoint at a signing-mode-only OPC UA endpoint and confirm
+    `CertificateTrustPromptWindow` appears rather than a crash — proving `AsyncRelayCommand`'s
+    `onError` correctly catches `CertificateRejectedException` on Reject rather than taking down the
+    editor. The prompt's own behavior (subject/issuer/thumbprint display, all three decisions, the
+    close-via-X path) is covered in detail by the "Phase 6 — security UI" section below, so this
+    item now only re-confirms the crash-safety property — and, like that section, it currently
+    cannot be exercised through the shipped panel at all: see that section's "Known limitation"
+    caveat, since `PeaController` has no UI path to a signing security mode yet.
 
 ## Phase 5 — commands, arming, gating
 
@@ -112,7 +116,51 @@ phases 3-4's checks).
     `PeaController.StalenessWindow` (5 seconds), not just the status dot greying — and confirm the
     banner is gone too (covered by step 3, but worth re-checking here with controls mid-interaction).
 
+## Phase 6 — security UI
+
+Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
+phases 3-5's checks).
+
+**Known limitation (2026-07-30):** `PeaController.BuildOptions` hardcodes
+`SecurityMode: MessageSecurityMode.None, SecurityPolicyUri: SecurityPolicies.None` — there is no UI
+today to make the panel request a signing security mode. Since no certificate is exchanged under
+`None`/`None`, any item below that depends on the panel itself reaching the trust prompt — connect
+to an untrusted certificate, reject, accept-once, trust-permanently, close-via-X, or reconnecting
+through the panel to confirm a promote/delete took effect — cannot currently be exercised through
+the shipped panel, regardless of what the target server advertises or whether the licensed CODESYS
+OPC UA Server package from the "Security matrix" section above is installed. Today that path is
+verified only via `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Connection/LiveConnectionTests.cs`,
+which construct a signing-mode connection directly and bypass `PeaController`. This will be resolved
+once a later phase adds security-mode/policy selection to the panel (see `docs/KNOWN_GAPS.md`).
+Items that only need the Certificate Manager window itself — opening it, viewing the
+Trusted/Rejected lists, promoting/deleting against stores seeded by hand or by a direct
+`LiveConnectionTests`-style connection — remain independently testable regardless of this
+limitation.
+
+1. Connect to a server whose certificate is not yet in the trusted-peer store. Confirm
+   `CertificateTrustPromptWindow` appears, themed to match the editor, showing the correct
+   Subject/Issuer/Thumbprint and validity range.
+2. Reject: confirm the connection fails and the certificate lands in
+   `%APPDATA%\Aml.Editor.Plugin.MtpControl\pki\rejected`.
+3. Accept Once: confirm the connection succeeds, but a fresh connection attempt prompts again —
+   nothing was written to the trusted store.
+4. Trust Permanently: confirm the connection succeeds and a fresh connection attempt does **not**
+   prompt again.
+5. Close the prompt via the title-bar X (or Alt+F4) instead of a button. Confirm this behaves as
+   Reject, not as an unhandled hang or a silent accept.
+6. Open Certificate Manager from the new toolbar button. Confirm the Trusted list shows the
+   certificate trusted in step 4, and the Rejected list shows the one rejected in step 2.
+7. In Certificate Manager, click Delete on the trusted certificate from step 4, then reconnect.
+   Confirm the prompt appears again (it is no longer trusted) and the Trusted list is now empty.
+8. In Certificate Manager, click Trust on the rejected certificate from step 2, then reconnect.
+   Confirm no prompt appears (it is now trusted) and the Rejected list is now empty.
+9. With Certificate Manager left open non-modally, retry a connection from the panel and confirm
+   the panel's own Connect/Disconnect controls remain usable while the manager window is open.
+
 ## Not yet testable
 
 The settings window does not exist yet — `StartInMonitorMode` and `ConfirmDisruptiveCommands` are
-honored from `settings.json` but have no in-app UI to change them.
+honored from `settings.json` but have no in-app UI to change them. The trusted-*issuer* (CA) store,
+the "auto-accept untrusted certificates" toggle, and the own application certificate's
+display/regenerate action are all Settings-window (phase 7) items; Certificate Manager covers only
+the trusted-peer and rejected stores, per parent spec §4.2/§5.

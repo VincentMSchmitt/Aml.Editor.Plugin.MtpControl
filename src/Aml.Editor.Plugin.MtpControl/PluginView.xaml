@@ -43,6 +43,8 @@
                     <Button Content="Monitor" Command="{Binding DisarmCommand}" Margin="0,0,4,0" Padding="8,2" />
                     <Button Content="Control" Command="{Binding ArmCommand}" Padding="8,2" />
                 </StackPanel>
+                <Button Content="Manage Certificates…" Click="ManageCertificates_Click"
+                        HorizontalAlignment="Left" Margin="2" Padding="8,2" />
                 <TextBlock Text="⚠ CONTROL ARMED" FontWeight="Bold" Foreground="OrangeRed" Margin="2"
                            Visibility="{Binding IsArmed, Converter={StaticResource BoolToVisibilityConverter}}" />
             </StackPanel>

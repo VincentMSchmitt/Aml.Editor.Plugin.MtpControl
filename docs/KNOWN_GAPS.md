@@ -22,8 +22,11 @@ by a code review during the 2026-07-29 model-extraction plan and consciously not
 - **The certificate trust decision is awaited synchronously.** `PeaConnection.OnCertificateValidation`
   calls `GetAwaiter().GetResult()` because the SDK's `CertificateValidation` event is synchronous and
   has no async form. A WPF decider must therefore marshal to its own Dispatcher internally and must
-  not block on the thread raising the event. The alternative — accept now, ask later — is not
-  available to a security layer.
+  not block its UI thread while doing so; blocking the SDK's own thread that raised the event is
+  expected and accepted — that thread is not the UI thread, and there is no async alternative to
+  offer it. (`WpfCertificateTrustDecider`, phase 6, does exactly this via a synchronous
+  `Dispatcher.Invoke`, reviewed and confirmed correct.) The alternative — accept now, ask later — is
+  not available to a security layer.
 
 ## Accepted, matching the proven baseline
 
@@ -127,3 +130,28 @@ just deprioritized.
   all four `NodeIdKind` encodings (`Numeric`, `Guid`, `Opaque`, `String`) with synthetic `NodeRef`s,
   including their malformed-identifier failure paths — but `Numeric`/`Guid`/`Opaque` remain
   untested against a real MTP or a real server, since no available fixture declares them.
+
+## From the security-ui (phase 6) implementation
+
+Deferred to phase 7 by design spec §1.2 — the Settings window's Certificates tab absorbs these,
+not a gap in this phase's own scope:
+
+- **The certificate trust prompt and Certificate Manager are currently unreachable from the shipped
+  panel.** Both are fully built, wired, and correct — the gap is that nothing in the panel can drive
+  them yet. `PeaController.BuildOptions` (`PeaController.cs:357-358`) hardcodes
+  `SecurityMode: MessageSecurityMode.None, SecurityPolicyUri: SecurityPolicies.None` with no UI to
+  request a signing mode. Under `None`/`None` no certificate is exchanged, so
+  `PeaConnection.OnCertificateValidation` never fires and `WpfCertificateTrustDecider`'s prompt
+  cannot appear via the shipped panel at all right now. Today this phase's trust-decision path is
+  exercised only by `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Connection/LiveConnectionTests.cs`,
+  which construct `PeaConnectionOptions` directly with a signing mode, bypassing `PeaController`
+  entirely. A later phase — security-mode/policy configuration, part of the Settings window work —
+  must land before this phase's UI does anything in practice.
+- **Trusted-*issuer* (CA) store has no UI.** Certificate Manager covers only the trusted-peer and
+  rejected stores, matching parent spec §4.2's "trust-list view... trusted and rejected peers."
+- **No "auto-accept untrusted certificates" toggle.** `SecurityConfiguration.AutoAcceptUntrustedCertificates`
+  stays hardcoded `false` in `PeaConnection` until phase 7 gives it a UI.
+- **No own-application-certificate display or Regenerate action.** Parent spec §5's Certificates
+  tab item; unrelated to the trust *decision* this phase covers.
+- **Certificate Manager is a standalone window, not a Settings-window tab.** Deliberately designed
+  so phase 7's fold-in is closer to moving this view into a tab than rebuilding it (design spec §2.2).
