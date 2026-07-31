@@ -64,6 +64,38 @@ public sealed class CertificateTrustStore(PkiPaths pki)
     public Task<bool> DeleteRejectedAsync(string thumbprint, CancellationToken ct) =>
         DeleteAsync(pki.Rejected, thumbprint, ct);
 
+    public async Task<CertificateInfo?> GetOwnCertificateAsync(CancellationToken ct)
+    {
+        var store = OpenStore(pki.Own);
+        try
+        {
+            var certificates = await store.EnumerateAsync(ct);
+            return certificates.Cast<X509Certificate2>().Select(ToInfo).FirstOrDefault();
+        }
+        finally
+        {
+            store.Close();
+        }
+    }
+
+    /// <summary>Only deletes — <c>PeaConnection.EnsureClientCertificateAsync</c>'s existing
+    /// <c>ApplicationInstance.CheckApplicationInstanceCertificatesAsync</c> call already creates a
+    /// new certificate when none exists, so regeneration is naturally lazy, on the next connection
+    /// attempt (design spec §2.3).</summary>
+    public async Task RegenerateOwnCertificateAsync(CancellationToken ct)
+    {
+        var store = OpenStore(pki.Own);
+        try
+        {
+            foreach (var certificate in await store.EnumerateAsync(ct))
+                await store.DeleteAsync(certificate.Thumbprint, ct);
+        }
+        finally
+        {
+            store.Close();
+        }
+    }
+
     private static async Task<IReadOnlyList<CertificateInfo>> ListAsync(string storePath, CancellationToken ct)
     {
         var store = OpenStore(storePath);

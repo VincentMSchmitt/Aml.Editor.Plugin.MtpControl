@@ -131,4 +131,43 @@ public sealed class CertificateTrustStoreTests : IDisposable
 
         Assert.False(deleted);
     }
+
+    [Fact]
+    public async Task Getting_the_own_certificate_returns_the_seeded_one()
+    {
+        var certificate = NewSelfSignedCertificate("own-cert");
+        await SeedAsync(_pki.Own, certificate);
+
+        var own = await _store.GetOwnCertificateAsync(CancellationToken.None);
+
+        Assert.NotNull(own);
+        Assert.Equal(certificate.Thumbprint, own!.Thumbprint);
+    }
+
+    [Fact]
+    public async Task Getting_the_own_certificate_returns_null_when_none_exists()
+    {
+        var own = await _store.GetOwnCertificateAsync(CancellationToken.None);
+
+        Assert.Null(own);
+    }
+
+    [Fact]
+    public async Task Regenerating_empties_the_own_store()
+    {
+        var certificate = NewSelfSignedCertificate("to-regenerate");
+        await SeedAsync(_pki.Own, certificate);
+
+        await _store.RegenerateOwnCertificateAsync(CancellationToken.None);
+
+        Assert.Null(await _store.GetOwnCertificateAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Regenerating_an_already_empty_store_is_a_no_op()
+    {
+        await _store.RegenerateOwnCertificateAsync(CancellationToken.None); // must not throw
+
+        Assert.Null(await _store.GetOwnCertificateAsync(CancellationToken.None));
+    }
 }

@@ -121,22 +121,6 @@ phases 3-4's checks).
 Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
 phases 3-5's checks).
 
-**Known limitation (2026-07-30):** `PeaController.BuildOptions` hardcodes
-`SecurityMode: MessageSecurityMode.None, SecurityPolicyUri: SecurityPolicies.None` — there is no UI
-today to make the panel request a signing security mode. Since no certificate is exchanged under
-`None`/`None`, any item below that depends on the panel itself reaching the trust prompt — connect
-to an untrusted certificate, reject, accept-once, trust-permanently, close-via-X, or reconnecting
-through the panel to confirm a promote/delete took effect — cannot currently be exercised through
-the shipped panel, regardless of what the target server advertises or whether the licensed CODESYS
-OPC UA Server package from the "Security matrix" section above is installed. Today that path is
-verified only via `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Connection/LiveConnectionTests.cs`,
-which construct a signing-mode connection directly and bypass `PeaController`. This will be resolved
-once a later phase adds security-mode/policy selection to the panel (see `docs/KNOWN_GAPS.md`).
-Items that only need the Certificate Manager window itself — opening it, viewing the
-Trusted/Rejected lists, promoting/deleting against stores seeded by hand or by a direct
-`LiveConnectionTests`-style connection — remain independently testable regardless of this
-limitation.
-
 1. Connect to a server whose certificate is not yet in the trusted-peer store. Confirm
    `CertificateTrustPromptWindow` appears, themed to match the editor, showing the correct
    Subject/Issuer/Thumbprint and validity range.
@@ -157,10 +141,46 @@ limitation.
 9. With Certificate Manager left open non-modally, retry a connection from the panel and confirm
    the panel's own Connect/Disconnect controls remain usable while the manager window is open.
 
+## Phase 7 — settings window
+
+Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
+phases 3-6's checks).
+
+1. Load a document, open Settings from the toolbar. Confirm all 7 tabs are present and every field
+   shows the current `settings.json` value (or, for Connection, the MTP's declared endpoint).
+2. Edit a Behaviour-tab checkbox and Save. Confirm it applies without any reconnect prompt, and
+   confirm it persisted by reopening Settings.
+3. While disconnected, edit the Security tab's mode/policy and Save. Confirm no prompt appears
+   (nothing to reconnect) and the change persisted.
+4. Connect, then open Settings and change the Security mode. Save. Confirm the Reconnect now /
+   Apply on next connect prompt appears. Choose **Apply on next connect**: confirm the current
+   session stays connected unaffected, then Disconnect and Connect again and confirm the new mode
+   took effect (cross-check against the vendor HMI or a packet capture if available).
+5. Repeat step 4, choosing **Reconnect now**: confirm the panel disconnects and the next manual
+   Connect click uses the new settings.
+6. Cancel: make an edit on any tab, click Cancel, reopen Settings and confirm the edit did not
+   persist.
+7. **This phase's centerpiece check:** set Security mode to Sign or SignAndEncrypt with a policy
+   URI populated via **Discover**, save, and connect to a signing-capable endpoint. Confirm
+   `CertificateTrustPromptWindow` (phase 6) actually appears through the shipped panel — this is
+   the gap `KNOWN_GAPS.md` recorded as the plugin's biggest limitation, closed by this phase.
+8. Identity tab: configure Username+Password, Save, restart the plugin (reload the AML Editor or
+   the document), reopen Settings, and confirm the username reappears with the password field
+   populated (round-tripped through Windows Credential Manager) — inspect Control Panel →
+   Credential Manager to confirm the entry is keyed by the endpoint's host, not a fixed name.
+9. Certificates tab: confirm full parity with phase 6's retired standalone window — Trusted/Rejected
+   lists, Promote, Delete. Confirm the own-application-certificate panel shows the real
+   subject/thumbprint/validity; click Regenerate, confirm the panel updates to "no certificate yet,"
+   then Connect and confirm a new certificate (different thumbprint) is shown afterward.
+10. Subscriptions/Retry & reconnect tabs: change the publishing interval and reconnect period, Save
+    with Reconnect now, and confirm the panel's live-update cadence and the vendor HMI's own
+    keep-alive behavior both reflect the new values.
+
 ## Not yet testable
 
-The settings window does not exist yet — `StartInMonitorMode` and `ConfirmDisruptiveCommands` are
-honored from `settings.json` but have no in-app UI to change them. The trusted-*issuer* (CA) store,
-the "auto-accept untrusted certificates" toggle, and the own application certificate's
-display/regenerate action are all Settings-window (phase 7) items; Certificate Manager covers only
-the trusted-peer and rejected stores, per parent spec §4.2/§5.
+The trusted-*issuer* (CA) store still has no UI — the Settings window's Certificates tab covers
+only the trusted-peer and rejected stores, per parent spec §4.2/§5, unchanged from phase 6's own
+deferral. `.pfx`-based certificate identity also has no password-entry UI (see `KNOWN_GAPS.md`), so
+that path cannot be exercised end-to-end either. Everything else phase 7 built — the Behaviour,
+Connection, Security, Identity, Certificates, Subscriptions and Retry & reconnect tabs, and the
+username/password round-trip through Windows Credential Manager — is covered above.

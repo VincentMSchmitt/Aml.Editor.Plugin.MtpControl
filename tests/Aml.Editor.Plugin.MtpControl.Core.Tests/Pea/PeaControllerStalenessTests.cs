@@ -1,6 +1,7 @@
 using Xunit;
 using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
+using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
@@ -12,10 +13,12 @@ public class PeaControllerStalenessTests
     {
         var clock = new ManualTimeProvider();
         var fake = new FakePeaConnection();
-        var controller = new PeaController(_ => fake, clock);
+        var controller = new PeaController(_ => fake, timeProvider: clock);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
         fake.Push(service.Nodes["StateCur"], new DataValue(new Variant((uint)16))); // Idle
 
@@ -27,10 +30,12 @@ public class PeaControllerStalenessTests
     {
         var clock = new ManualTimeProvider();
         var fake = new FakePeaConnection();
-        var controller = new PeaController(_ => fake, clock);
+        var controller = new PeaController(_ => fake, timeProvider: clock);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
         fake.Push(service.Nodes["StateCur"], new DataValue(new Variant((uint)16)));
         clock.UtcNow += PeaController.StalenessWindow + TimeSpan.FromSeconds(1);
@@ -43,10 +48,12 @@ public class PeaControllerStalenessTests
     {
         var clock = new ManualTimeProvider();
         var fake = new FakePeaConnection();
-        var controller = new PeaController(_ => fake, clock);
+        var controller = new PeaController(_ => fake, timeProvider: clock);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
         fake.Push(service.Nodes["StateCur"], new DataValue(Variant.Null, StatusCodes.BadNoCommunication, DateTime.UtcNow));
 
@@ -57,10 +64,12 @@ public class PeaControllerStalenessTests
     public async Task A_service_that_has_never_received_any_value_is_stale()
     {
         var fake = new FakePeaConnection();
-        var controller = new PeaController(_ => fake, new ManualTimeProvider());
+        var controller = new PeaController(_ => fake, timeProvider: new ManualTimeProvider());
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
         Assert.True(controller.Snapshot!.ByServiceRefId[service.RefId].IsStale);
     }

@@ -540,6 +540,20 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
             + "Connecting with a weaker mode than requested is refused.");
     }
 
+    /// <summary>What a server actually advertises — the Security tab's Discover button (design
+    /// spec §2.3). Static and side-effect-free: no session, no certificate trust decision, just a
+    /// read-only query, unlike everything else in this class.</summary>
+    public static async Task<IReadOnlyList<(MessageSecurityMode Mode, string PolicyUri)>> DiscoverSecurityPoliciesAsync(
+        string endpointUrl, CancellationToken ct)
+    {
+        using var discovery = DiscoveryClient.Create(new Uri(endpointUrl));
+        var endpoints = await discovery.GetEndpointsAsync(null, ct);
+        return endpoints
+            .Select(e => (e.SecurityMode, e.SecurityPolicyUri))
+            .Distinct()
+            .ToList();
+    }
+
     private async Task<ISession> CreateSessionAsync(
         ApplicationConfiguration configuration, EndpointDescription endpoint, CancellationToken ct)
     {

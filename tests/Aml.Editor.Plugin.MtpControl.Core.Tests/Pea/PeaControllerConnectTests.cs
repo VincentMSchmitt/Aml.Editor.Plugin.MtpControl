@@ -4,6 +4,7 @@ using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
+using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
@@ -34,7 +35,9 @@ public class PeaControllerConnectTests
         var controller = NewController(new FakePeaConnection());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            controller.ConnectAsync(new EndpointCandidate("X", "id", "opc.tcp://x:4840"), CancellationToken.None));
+            controller.ConnectAsync(
+                new EndpointCandidate("X", "id", "opc.tcp://x:4840"), new PluginSettings(), sessionName: "test-session",
+                applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None));
     }
 
     [Fact]
@@ -43,7 +46,9 @@ public class PeaControllerConnectTests
         var controller = NewController(new FakePeaConnection());
         controller.LoadDocument(FixtureLoader.Bohrmodul());
 
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
         Assert.Equal(PeaControllerState.Connected, controller.State);
         Assert.NotNull(controller.NodeResolution);
@@ -57,7 +62,9 @@ public class PeaControllerConnectTests
         var controller = NewController(fake);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
         fake.Push(service.Nodes["StateCur"], new DataValue(new Variant((uint)64))); // Execute
 
@@ -73,7 +80,9 @@ public class PeaControllerConnectTests
         var controller = NewController(fake);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
         fake.Push(service.Nodes["ProcedureCur"], new DataValue(new Variant(2)));
         fake.Push(service.Nodes["ProcedureReq"], new DataValue(new Variant(2)));
@@ -89,7 +98,9 @@ public class PeaControllerConnectTests
         var controller = NewController(new FakePeaConnection());
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
         var snapshot = controller.Snapshot!.ByServiceRefId[service.RefId];
         Assert.Null(snapshot.State);
@@ -103,7 +114,9 @@ public class PeaControllerConnectTests
         var controller = NewController(fake);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
         await controller.DisconnectAsync(CancellationToken.None);
 
@@ -123,7 +136,9 @@ public class PeaControllerConnectTests
         controller.LoadDocument(FixtureLoader.Bohrmodul());
 
         await Assert.ThrowsAsync<PeaConnectionException>(() =>
-            controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None));
+            controller.ConnectAsync(
+                controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+                applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None));
 
         Assert.Equal(PeaControllerState.Faulted, controller.State);
         Assert.Equal("simulated failure", controller.ConnectionError);

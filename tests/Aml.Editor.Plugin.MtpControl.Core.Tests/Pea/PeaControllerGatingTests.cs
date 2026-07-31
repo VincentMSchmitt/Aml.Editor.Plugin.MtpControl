@@ -2,6 +2,7 @@ using Xunit;
 using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
+using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
@@ -14,7 +15,9 @@ public class PeaControllerGatingTests
         var controller = new PeaController(_ => fake);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
         return (controller, fake, service.RefId);
     }
 
@@ -75,10 +78,12 @@ public class PeaControllerGatingTests
     {
         var clock = new ManualTimeProvider();
         var fake = new FakePeaConnection();
-        var controller = new PeaController(_ => fake, clock);
+        var controller = new PeaController(_ => fake, timeProvider: clock);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
         MakeOperatorAndPermitStart(controller, fake, service.RefId);
         controller.Arm();
         clock.UtcNow += PeaController.StalenessWindow + TimeSpan.FromSeconds(1);

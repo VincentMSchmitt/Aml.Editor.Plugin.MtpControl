@@ -1,7 +1,9 @@
 using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
+using Aml.Editor.Plugin.MtpControl.Core.Credentials;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
+using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Engine.CAEX;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Pea;
@@ -29,6 +31,7 @@ public sealed class PeaController : IAsyncDisposable
 
     private readonly Func<PeaConnectionOptions, IPeaConnection> _connectionFactory;
     private readonly TimeProvider _timeProvider;
+    private readonly Func<string, ICredentialStore> _credentialStoreFactory;
     private readonly Dictionary<string, Accumulator> _accumulators = new();
     private readonly Dictionary<NodeRef, RoutingTarget> _routing = new();
 
@@ -36,11 +39,13 @@ public sealed class PeaController : IAsyncDisposable
 
     public PeaController(
         Func<PeaConnectionOptions, IPeaConnection>? connectionFactory = null,
+        Func<string, ICredentialStore>? credentialStoreFactory = null,
         TimeProvider? timeProvider = null,
         ArmedState initialArmedState = ArmedState.Monitor)
     {
         _connectionFactory = connectionFactory
             ?? (_ => throw new InvalidOperationException("No connection factory configured."));
+        _credentialStoreFactory = credentialStoreFactory ?? (_ => new NullCredentialStore());
         _timeProvider = timeProvider ?? TimeProvider.System;
         Armed = initialArmedState;
     }
@@ -126,16 +131,19 @@ public sealed class PeaController : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task ConnectAsync(EndpointCandidate endpoint, CancellationToken ct)
+    public async Task ConnectAsync(
+        EndpointCandidate endpoint, PluginSettings settings, string sessionName, string applicationName,
+        TimeSpan sessionTimeout, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
+        ArgumentNullException.ThrowIfNull(settings);
         if (Model is null) throw new InvalidOperationException("No document is loaded.");
 
         State = PeaControllerState.Connecting;
         ConnectionError = null;
         Changed?.Invoke(this, EventArgs.Empty);
 
-        var options = BuildOptions(endpoint, Model);
+        var options = BuildOptions(endpoint, settings, sessionName, applicationName, sessionTimeout);
         var connection = _connectionFactory(options);
         _connection = connection;
         connection.StateChanged += OnConnectionStateChanged;
@@ -348,21 +356,68 @@ public sealed class PeaController : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private static PeaConnectionOptions BuildOptions(EndpointCandidate endpoint, PeaModel model)
+    private PeaConnectionOptions BuildOptions(
+        EndpointCandidate endpoint, PluginSettings settings, string sessionName, string applicationName,
+        TimeSpan sessionTimeout)
     {
-        var name = string.IsNullOrWhiteSpace(model.ModuleName) ? "Aml.Editor.Plugin.MtpControl" : model.ModuleName;
+        var identity = settings.Identity switch
+        {
+            IdentityKind.Anonymous => PeaUserIdentity.Anonymous,
+            IdentityKind.UserName => BuildUserNameIdentity(settings, endpoint.Url),
+            IdentityKind.Certificate => BuildCertificateIdentity(settings),
+            _ => PeaUserIdentity.Anonymous
+        };
 
         return new PeaConnectionOptions(
             EndpointUrl: endpoint.Url,
-            SecurityMode: MessageSecurityMode.None,
-            SecurityPolicyUri: SecurityPolicies.None,
-            Identity: PeaUserIdentity.Anonymous,
-            ApplicationName: name,
-            SessionName: name,
-            SessionTimeout: TimeSpan.FromSeconds(60),
-            InitialConnect: RetryOptions.Default,
-            Subscription: SubscriptionOptions.Default,
+            SecurityMode: settings.SecurityMode,
+            SecurityPolicyUri: settings.SecurityPolicyUri,
+            Identity: identity,
+            ApplicationName: applicationName,
+            SessionName: sessionName,
+            SessionTimeout: sessionTimeout,
+            InitialConnect: new RetryOptions(
+                settings.RetryAttempts, settings.RetryInitialDelay, settings.RetryMaxDelay, settings.RetryAttemptTimeout),
+            Subscription: new SubscriptionOptions(
+                settings.PublishingInterval, settings.SamplingInterval, settings.QueueSize, settings.DiscardOldest,
+                settings.KeepAliveCount, settings.LifetimeCount, settings.ReconnectPeriod),
             Pki: PkiPaths.Default);
+    }
+
+    /// <summary>Falls back to Anonymous rather than throwing when nothing is stored — a stale or
+    /// cleared credential should not crash a connect attempt; the server's own authentication failure
+    /// is the clearer signal (design spec §3).</summary>
+    private PeaUserIdentity BuildUserNameIdentity(PluginSettings settings, string endpointUrl)
+    {
+        var stored = _credentialStoreFactory(endpointUrl).Get();
+        return stored is not null
+            ? new PeaUserIdentity.UserName(stored.UserName, stored.Password)
+            : PeaUserIdentity.Anonymous;
+    }
+
+    private static PeaUserIdentity BuildCertificateIdentity(PluginSettings settings)
+    {
+        if (!string.IsNullOrWhiteSpace(settings.IdentityCertificatePfxPath))
+        {
+            // Password prompting for a .pfx identity happens in the WPF shell (design spec §2.1) —
+            // Core has no UI to prompt with. A PluginSettings-only path with no in-memory password
+            // available falls back to Anonymous, same as an unresolvable UserName credential.
+            return PeaUserIdentity.Anonymous;
+        }
+
+        if (!string.IsNullOrWhiteSpace(settings.IdentityCertificateThumbprint))
+        {
+            using var store = new System.Security.Cryptography.X509Certificates.X509Store(
+                System.Security.Cryptography.X509Certificates.StoreName.My,
+                System.Security.Cryptography.X509Certificates.StoreLocation.CurrentUser);
+            store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadOnly);
+            var found = store.Certificates.Find(
+                System.Security.Cryptography.X509Certificates.X509FindType.FindByThumbprint,
+                settings.IdentityCertificateThumbprint, validOnly: false);
+            if (found.Count > 0) return new PeaUserIdentity.Certificate(found[0]);
+        }
+
+        return PeaUserIdentity.Anonymous;
     }
 
     private void OnConnectionStateChanged(object? sender, ConnectionStateChangedEventArgs e)
@@ -382,6 +437,13 @@ public sealed class PeaController : IAsyncDisposable
         _connection = null;
         connection.StateChanged -= OnConnectionStateChanged;
         await connection.DisposeAsync();
+    }
+
+    private sealed class NullCredentialStore : ICredentialStore
+    {
+        public StoredCredential? Get() => null;
+        public void Set(StoredCredential credential) { }
+        public void Clear() { }
     }
 
     private sealed record RoutingTarget(string ServiceRefId, string VariableName);

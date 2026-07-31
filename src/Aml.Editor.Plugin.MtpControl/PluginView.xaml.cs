@@ -2,9 +2,8 @@ using System.Windows;
 using System.Windows.Controls;
 using Aml.Editor.Plugin.Contracts;
 using Aml.Editor.Plugin.WPFBase;
-using Aml.Editor.Plugin.MtpControl.Core.Connection;
-using Aml.Editor.Plugin.MtpControl.Core.Trust;
-using Aml.Editor.Plugin.MtpControl.Trust;
+using Aml.Editor.Plugin.MtpControl.Core.Settings;
+using Aml.Editor.Plugin.MtpControl.Settings;
 using Aml.Editor.Plugin.MtpControl.ViewModels;
 using Aml.Engine.CAEX;
 
@@ -59,14 +58,34 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, ISuppo
             option.Select.Execute(null);
     }
 
-    private void ManageCertificates_Click(object sender, RoutedEventArgs e)
+    private void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var store = new CertificateTrustStore(PkiPaths.Default);
-        var viewModel = new CertificateManagerViewModel(store);
+        var endpoint = _viewModel.CurrentEndpoint;
+        if (endpoint is null)
+        {
+            System.Windows.MessageBox.Show(
+                "Load a document with a declared endpoint before opening Settings.",
+                "Settings", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var settingsPath = SettingsPath.InRoamingAppData("Aml.Editor.Plugin.MtpControl");
+        var store = new JsonSettingsStore<PluginSettings>(settingsPath);
+        var viewModel = new SettingsWindowViewModel(
+            store, _viewModel.Controller, endpoint, _viewModel.SessionName, _viewModel.ApplicationName,
+            _viewModel.SessionTimeoutSeconds);
         var main = Application.Current?.MainWindow;
-        var window = new CertificateManagerWindow(viewModel)
+        var window = new SettingsWindow(viewModel)
         {
             Owner = main is { IsLoaded: true } ? main : null
+        };
+        window.Closed += (_, _) =>
+        {
+            if (!viewModel.Saved) return;
+            _viewModel.SessionName = viewModel.SessionName;
+            _viewModel.ApplicationName = viewModel.ApplicationName;
+            _viewModel.SessionTimeoutSeconds = viewModel.SessionTimeoutSeconds;
+            _viewModel.EndpointUrlOverride = viewModel.EndpointUrl;
         };
         window.Show();
     }

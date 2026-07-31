@@ -3,6 +3,7 @@ using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
+using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
@@ -15,7 +16,9 @@ public class PeaControllerWriteTests
         var controller = new PeaController(_ => fake);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
         fake.Push(service.Nodes["StateOffAct"], new DataValue(new Variant(false)));
         fake.Push(service.Nodes["StateOpAct"], new DataValue(new Variant(true)));
         fake.Push(service.Nodes["StateAutAct"], new DataValue(new Variant(false)));
@@ -78,7 +81,9 @@ public class PeaControllerWriteTests
         var controller = new PeaController(_ => fake);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
         fake.Push(service.Nodes["StateOffAct"], new DataValue(new Variant(false)));
         fake.Push(service.Nodes["StateOpAct"], new DataValue(new Variant(false)));
         fake.Push(service.Nodes["StateAutAct"], new DataValue(new Variant(true)));
@@ -110,7 +115,9 @@ public class PeaControllerWriteTests
         var controller = new PeaController(_ => fake);
         controller.LoadDocument(FixtureLoader.Bohrmodul());
         var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(controller.EndpointCandidates[0], CancellationToken.None);
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
         await Assert.ThrowsAsync<CommandNotPermittedException>(() =>
             controller.WriteOperationModeAsync(service.RefId, OperationModeTarget.Operator, CancellationToken.None));

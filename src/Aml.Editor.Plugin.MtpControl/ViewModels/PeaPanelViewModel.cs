@@ -3,10 +3,12 @@ using System.Windows;
 using System.Windows.Threading;
 using Aml.Editor.Plugin.MtpControl.Commands;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
+using Aml.Editor.Plugin.MtpControl.Core.Credentials;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
+using Aml.Editor.Plugin.MtpControl.Credentials;
 using Aml.Editor.Plugin.MtpControl.Trust;
 using Aml.Engine.CAEX;
 
@@ -26,19 +28,23 @@ public sealed class PeaPanelViewModel : ViewModelBase
     private EndpointCandidate? _selectedEndpoint;
     private ServiceRowViewModel? _selectedService;
     private ServiceDetailViewModel? _selectedServiceDetail;
-    private readonly bool _confirmDisruptiveCommands;
-    private readonly bool _startInMonitorMode;
+    private readonly IPluginSettingsStore<PluginSettings> _settingsStore;
+
+    private string _sessionName = "Aml.Editor.Plugin.MtpControl";
+    private string _applicationName = "Aml.Editor.Plugin.MtpControl";
+    private int _sessionTimeoutSeconds = 60;
+    private string? _endpointUrlOverride;
 
     public PeaPanelViewModel(Dispatcher dispatcher)
     {
         _dispatcher = dispatcher;
 
         var settingsPath = SettingsPath.InRoamingAppData("Aml.Editor.Plugin.MtpControl");
-        var settings = new JsonSettingsStore<PluginSettings>(settingsPath).Load();
-        _confirmDisruptiveCommands = settings.ConfirmDisruptiveCommands;
-        _startInMonitorMode = settings.StartInMonitorMode;
+        _settingsStore = new JsonSettingsStore<PluginSettings>(settingsPath);
 
-        _controller = new PeaController(options => new PeaConnection(options, new WpfCertificateTrustDecider(dispatcher)));
+        _controller = new PeaController(
+            options => new PeaConnection(options, new WpfCertificateTrustDecider(dispatcher)),
+            credentialStoreFactory: url => new WindowsCredentialManagerStore(CredentialTarget.For(url)));
         _controller.Changed += (_, _) => _dispatcher.Invoke(Refresh);
 
         ConnectCommand = new AsyncRelayCommand(ConnectAsync, () => CanConnect, ex => ErrorText = ex.Message);
@@ -84,11 +90,34 @@ public sealed class PeaPanelViewModel : ViewModelBase
         private set => SetField(ref _errorText, value);
     }
 
+    /// <summary>Session-scoped Connect parameters (design spec §1.1) — edited only via the Settings
+    /// window's Connection tab; <see cref="ConnectAsync"/> uses these instead of hardcoded values.</summary>
+    public string SessionName { get => _sessionName; set => SetField(ref _sessionName, value); }
+    public string ApplicationName { get => _applicationName; set => SetField(ref _applicationName, value); }
+    public int SessionTimeoutSeconds { get => _sessionTimeoutSeconds; set => SetField(ref _sessionTimeoutSeconds, value); }
+
+    /// <summary>Session-scoped override of the MTP's declared endpoint URL, edited via the Settings
+    /// window's Connection tab (design spec §6.3) — the write-back into the MTP file itself is
+    /// deferred to phase 8.</summary>
+    public string? EndpointUrlOverride { get => _endpointUrlOverride; set => SetField(ref _endpointUrlOverride, value); }
+
     public AsyncRelayCommand ConnectCommand { get; }
 
     public AsyncRelayCommand DisconnectCommand { get; }
 
     public bool IsArmed => _controller.Armed == ArmedState.Control;
+
+    public PeaController Controller => _controller;
+
+    public EndpointCandidate? CurrentEndpoint
+    {
+        get
+        {
+            var endpoint = _controller.EndpointCandidates.Count == 1 ? _controller.EndpointCandidates[0] : SelectedEndpoint;
+            if (endpoint is null) return null;
+            return EndpointUrlOverride is not null ? endpoint with { Url = EndpointUrlOverride } : endpoint;
+        }
+    }
 
     public RelayCommand ArmCommand { get; private set; } = null!;
 
@@ -143,9 +172,15 @@ public sealed class PeaPanelViewModel : ViewModelBase
         var endpoint = _controller.EndpointCandidates.Count == 1
             ? _controller.EndpointCandidates[0]
             : SelectedEndpoint!;
-        await _controller.ConnectAsync(endpoint, CancellationToken.None);
+        if (!string.IsNullOrWhiteSpace(EndpointUrlOverride))
+            endpoint = endpoint with { Url = EndpointUrlOverride };
 
-        if (!_startInMonitorMode) _controller.Arm();
+        var settings = _settingsStore.Load();
+        await _controller.ConnectAsync(
+            endpoint, settings, SessionName, ApplicationName, TimeSpan.FromSeconds(SessionTimeoutSeconds),
+            CancellationToken.None);
+
+        if (!settings.StartInMonitorMode) _controller.Arm();
     }
 
     private void Refresh()
@@ -234,7 +269,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
 
     private bool ConfirmDisruptiveCommand(ServiceCommand command, string currentStateText, string serviceDisplayName)
     {
-        if (!_confirmDisruptiveCommands) return true;
+        if (!_settingsStore.Load().ConfirmDisruptiveCommands) return true;
 
         var result = MessageBox.Show(
             $"{command} '{serviceDisplayName}' while it is {currentStateText}?",

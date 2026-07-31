@@ -136,22 +136,24 @@ just deprioritized.
 Deferred to phase 7 by design spec §1.2 — the Settings window's Certificates tab absorbs these,
 not a gap in this phase's own scope:
 
-- **The certificate trust prompt and Certificate Manager are currently unreachable from the shipped
-  panel.** Both are fully built, wired, and correct — the gap is that nothing in the panel can drive
-  them yet. `PeaController.BuildOptions` (`PeaController.cs:357-358`) hardcodes
-  `SecurityMode: MessageSecurityMode.None, SecurityPolicyUri: SecurityPolicies.None` with no UI to
-  request a signing mode. Under `None`/`None` no certificate is exchanged, so
-  `PeaConnection.OnCertificateValidation` never fires and `WpfCertificateTrustDecider`'s prompt
-  cannot appear via the shipped panel at all right now. Today this phase's trust-decision path is
-  exercised only by `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Connection/LiveConnectionTests.cs`,
-  which construct `PeaConnectionOptions` directly with a signing mode, bypassing `PeaController`
-  entirely. A later phase — security-mode/policy configuration, part of the Settings window work —
-  must land before this phase's UI does anything in practice.
 - **Trusted-*issuer* (CA) store has no UI.** Certificate Manager covers only the trusted-peer and
   rejected stores, matching parent spec §4.2's "trust-list view... trusted and rejected peers."
 - **No "auto-accept untrusted certificates" toggle.** `SecurityConfiguration.AutoAcceptUntrustedCertificates`
-  stays hardcoded `false` in `PeaConnection` until phase 7 gives it a UI.
+  stays hardcoded `false` in `PeaConnection`. Phase 7 briefly added a Security-tab checkbox for this,
+  but it was never wired to `PeaConnectionOptions` (out of that phase's constraints) and did nothing
+  when checked, so the final-review fix wave removed it again; still deferred to a later phase, now
+  alongside the actual wiring.
 - **No own-application-certificate display or Regenerate action.** Parent spec §5's Certificates
   tab item; unrelated to the trust *decision* this phase covers.
 - **Certificate Manager is a standalone window, not a Settings-window tab.** Deliberately designed
   so phase 7's fold-in is closer to moving this view into a tab than rebuilding it (design spec §2.2).
+
+## From the settings-window (phase 7) implementation
+
+- **`.pfx`-based certificate identity has no password-entry UI.** `PluginSettings.IdentityCertificatePfxPath`
+  can be set (Identity tab), but `PeaController.BuildCertificateIdentity` only resolves an identity
+  from `IdentityCertificateThumbprint` (the Windows certificate store) — a configured `.pfx` path
+  with no in-memory password always falls back to Anonymous. The Windows-store path is fully
+  functional. Needs a password-prompt dialog wired into the connect flow before `.pfx` identities
+  work end-to-end; not attempted this phase since the design deferred it as a rare path relative to
+  Anonymous/Username and Windows-store certificates.
