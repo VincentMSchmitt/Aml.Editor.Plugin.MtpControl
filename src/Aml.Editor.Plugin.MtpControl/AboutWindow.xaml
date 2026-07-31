@@ -1,0 +1,275 @@
+<mah:MetroWindow
+    x:Class="Aml.Editor.Plugin.MtpControl.AboutWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mah="http://metro.mahapps.com/winfx/xaml/controls"
+    Title="About Semodia MTP Control Plugin"
+    Icon="pack://application:,,,/Aml.Editor.Plugin.MtpControl;component/Assets/Plugin.png"
+    Width="560" Height="600" MinWidth="560" MinHeight="360"
+    WindowStartupLocation="CenterOwner"
+    ShowMinButton="True" ShowMaxRestoreButton="True" ShowCloseButton="True"
+    TitleCharacterCasing="Normal">
+
+  <mah:MetroWindow.Resources>
+    <!-- Background, body text and links follow the host theme merged by WindowTheming.ApplyHostTheme(),
+         the same idiom the sibling MtpVerification plugin's own About window uses. Only these three
+         mid-tone accents stay static: each is legible against both the light and the dark MahApps
+         theme background, so binding them buys nothing. -->
+    <SolidColorBrush x:Key="About.Separator.Brush" Color="#7F8C8C" />
+    <SolidColorBrush x:Key="About.Muted.Brush" Color="#8A8A8A" />
+    <SolidColorBrush x:Key="About.SectionHeading.Brush" Color="#3C8C86" />
+
+    <Style x:Key="About.Body" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.Text}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Margin" Value="0,0,0,3" />
+    </Style>
+
+    <Style x:Key="About.Heading" TargetType="TextBlock" BasedOn="{StaticResource About.Body}">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+
+    <Style x:Key="About.SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource About.Body}">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{StaticResource About.SectionHeading.Brush}" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+
+    <Style x:Key="About.Footnote" TargetType="TextBlock" BasedOn="{StaticResource About.Body}">
+      <Setter Property="Foreground" Value="{StaticResource About.Muted.Brush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+
+    <Style x:Key="About.Separator" TargetType="Separator">
+      <Setter Property="Background" Value="{StaticResource About.Separator.Brush}" />
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Margin" Value="0,12" />
+    </Style>
+
+    <Style TargetType="Hyperlink">
+      <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.Accent}" />
+      <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
+  </mah:MetroWindow.Resources>
+
+  <Grid Background="{DynamicResource MahApps.Brushes.ThemeBackground}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled" Padding="18,14,18,4">
+      <StackPanel x:Name="BodyStack">
+
+        <TextBlock Style="{StaticResource About.Heading}" FontSize="16" Margin="0,0,0,12"
+                   Text="About the Semodia MTP Control Plugin" />
+
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Image Grid.Column="0" Width="56" Height="56" Margin="0,0,14,0"
+                 VerticalAlignment="Top" Stretch="Uniform"
+                 Source="pack://application:,,,/Aml.Editor.Plugin.MtpControl;component/Assets/Plugin.png" />
+          <TextBlock Grid.Column="1" Style="{StaticResource About.Body}" VerticalAlignment="Top"
+                     Text="Operates a single MTP-compliant Process Equipment Assembly (PEA) over OPC UA from a docked panel in the AutomationML Editor: live service states, state-machine commands, procedure selection, operation/source mode, and writing an edited endpoint back into the MTP." />
+        </Grid>
+
+        <TextBlock Style="{StaticResource About.Body}" Margin="0,10,0,0">
+          <Run FontWeight="Bold" Text="Version " /><Run Text="0.1.0" />
+        </TextBlock>
+
+        <Separator Style="{StaticResource About.Separator}" />
+
+        <TextBlock Style="{StaticResource About.SectionTitle}" Text="MTP – Module Type Package" />
+        <TextBlock Style="{StaticResource About.Body}"
+                   Text="The Module Type Package (MTP) is a vendor-neutral standard (VDI/VDE/NAMUR 2658) for describing the capabilities of a process-automation module — its services, communication, operator screens, and diagnostics — independent of the manufacturer's control system. It uses AutomationML as its modelling and exchange carrier, standardizing the interface between a module (PEA – Process Equipment Assembly) and the orchestration layer (POL – Process Orchestration Layer) that integrates it. This plugin connects directly to a PEA's own OPC UA server, at the endpoint the MTP declares, to monitor and control it from inside the AML Editor." />
+
+        <Separator Style="{StaticResource About.Separator}" />
+
+        <TextBlock Style="{StaticResource About.Heading}" Text="Project Partners" />
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <Grid Grid.Column="0" Margin="0,0,16,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Image Grid.Column="0" Width="56" Height="56" Margin="0,0,14,0"
+                   VerticalAlignment="Center" Stretch="Uniform"
+                   Source="pack://application:,,,/Aml.Editor.Plugin.MtpControl;component/Assets/Semodia.png" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Style="{StaticResource About.Body}" Text="Semodia GmbH" />
+              <TextBlock Style="{StaticResource About.Body}" Text="Meißner Str. 37" />
+              <TextBlock Style="{StaticResource About.Body}" Text="01445 Radebeul" />
+            </StackPanel>
+          </Grid>
+
+          <Grid Grid.Column="1">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Image Grid.Column="0" Width="56" Height="56" Margin="0,0,14,0"
+                   VerticalAlignment="Center" Stretch="Uniform"
+                   Source="pack://application:,,,/Aml.Editor.Plugin.MtpControl;component/Assets/Hochschule_Pforzheim.png" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Style="{StaticResource About.Body}" Text="Hochschule Pforzheim" />
+              <TextBlock Style="{StaticResource About.Body}" Text="Tiefenbronner Straße 65" />
+              <TextBlock Style="{StaticResource About.Body}" Text="75175 Pforzheim" />
+            </StackPanel>
+          </Grid>
+        </Grid>
+
+        <Separator Style="{StaticResource About.Separator}" />
+
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0" Margin="0,0,16,0">
+            <TextBlock Style="{StaticResource About.Heading}" Text="Design and Implementation by" />
+            <TextBlock Style="{StaticResource About.Body}" Text="Vincent Schmitt" />
+            <TextBlock Style="{StaticResource About.Body}" Text="Hochschule Pforzheim" />
+            <TextBlock Style="{StaticResource About.Body}" Text="Tiefenbronner Straße 65" />
+            <TextBlock Style="{StaticResource About.Body}" Text="75175 Pforzheim" />
+            <TextBlock Style="{StaticResource About.Body}">
+              <Run FontWeight="Bold" Text="E: " /><Run Text="vincent.marco.schmitt@gmail.com" />
+            </TextBlock>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1">
+            <TextBlock Style="{StaticResource About.Heading}" Text="Supervisor" />
+            <TextBlock Style="{StaticResource About.Body}" Text="Rainer Drath" />
+            <TextBlock Style="{StaticResource About.Body}" Text="Hochschule Pforzheim" />
+            <TextBlock Style="{StaticResource About.Body}" Text="Tiefenbronner Straße 65" />
+            <TextBlock Style="{StaticResource About.Body}" Text="75175 Pforzheim" />
+            <TextBlock Style="{StaticResource About.Body}">
+              <Run FontWeight="Bold" Text="E: " /><Run Text="rainer.drath@hs-pforzheim.de" />
+            </TextBlock>
+          </StackPanel>
+        </Grid>
+
+        <Separator Style="{StaticResource About.Separator}" />
+
+        <TextBlock Style="{StaticResource About.Heading}" Text="Used open source software packages" />
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" MinWidth="170" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" MinWidth="56" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource About.Body}" Text="MahApps.Metro" />
+          <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource About.Body}">
+            <Hyperlink NavigateUri="https://github.com/MahApps/MahApps.Metro"
+                       RequestNavigate="OnHyperlinkRequestNavigate">https://github.com/MahApps/MahApps.Metro</Hyperlink>
+          </TextBlock>
+          <TextBlock Grid.Row="0" Grid.Column="2" Style="{StaticResource About.Body}">
+            <Hyperlink NavigateUri="https://licenses.nuget.org/MIT"
+                       RequestNavigate="OnHyperlinkRequestNavigate">MIT</Hyperlink>
+          </TextBlock>
+
+          <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource About.Body}" Text="OPC UA .NET Standard" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource About.Body}">
+            <Hyperlink NavigateUri="https://github.com/OPCFoundation/UA-.NETStandard"
+                       RequestNavigate="OnHyperlinkRequestNavigate">https://github.com/OPCFoundation/UA-.NETStandard</Hyperlink>
+          </TextBlock>
+          <TextBlock Grid.Row="1" Grid.Column="2" Style="{StaticResource About.Body}">
+            <Hyperlink NavigateUri="https://licenses.nuget.org/MIT"
+                       RequestNavigate="OnHyperlinkRequestNavigate">MIT</Hyperlink>
+          </TextBlock>
+        </Grid>
+
+        <Separator Style="{StaticResource About.Separator}" />
+
+        <TextBlock Style="{StaticResource About.Heading}" Text="Used AutomationML software packages" />
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" MinWidth="170" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" MinWidth="56" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource About.Body}" Text="Aml.Editor.Plugin.Contract" />
+          <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource About.Body}">
+            <Hyperlink NavigateUri="https://github.com/AutomationML/AMLEditorPlugin"
+                       RequestNavigate="OnHyperlinkRequestNavigate">https://github.com/AutomationML/AMLEditorPlugin</Hyperlink>
+          </TextBlock>
+          <TextBlock Grid.Row="0" Grid.Column="2" Style="{StaticResource About.Body}">
+            <Hyperlink NavigateUri="https://licenses.nuget.org/MIT"
+                       RequestNavigate="OnHyperlinkRequestNavigate">MIT</Hyperlink>
+          </TextBlock>
+
+          <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource About.Body}" Text="Aml.Engine" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource About.Body}">
+            <Hyperlink NavigateUri="https://github.com/AutomationML/AMLEngine2.1"
+                       RequestNavigate="OnHyperlinkRequestNavigate">https://github.com/AutomationML/AMLEngine2.1</Hyperlink>
+          </TextBlock>
+          <TextBlock Grid.Row="1" Grid.Column="2" Style="{StaticResource About.Body}">
+            <Hyperlink NavigateUri="https://licenses.nuget.org/MIT"
+                       RequestNavigate="OnHyperlinkRequestNavigate">MIT</Hyperlink>
+          </TextBlock>
+        </Grid>
+
+        <Separator Style="{StaticResource About.Separator}" />
+
+        <TextBlock Style="{StaticResource About.Heading}" Text="Communication protocol" />
+        <TextBlock Style="{StaticResource About.Body}">
+          <Run Text="This plugin calls no external cloud API. It connects directly to the PEA's own " /><Hyperlink NavigateUri="https://opcfoundation.org"
+                     RequestNavigate="OnHyperlinkRequestNavigate">OPC Unified Architecture (OPC UA)</Hyperlink><Run Text=" server (IEC 62541), at the endpoint declared in the currently open MTP." />
+        </TextBlock>
+
+        <Separator Style="{StaticResource About.Separator}" />
+
+        <TextBlock Style="{StaticResource About.Heading}"
+                   Text="TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION" />
+        <TextBlock Style="{StaticResource About.Body}"
+                   Text="THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." />
+
+        <Separator Style="{StaticResource About.Separator}" />
+
+        <TextBlock Style="{StaticResource About.Body}">
+          <Run Text="Visit " /><Hyperlink NavigateUri="https://www.automationml.org"
+                     RequestNavigate="OnHyperlinkRequestNavigate">AutomationML</Hyperlink><Run Text=" for more information." />
+        </TextBlock>
+        <TextBlock Style="{StaticResource About.Body}">
+          <Run Text="Visit " /><Hyperlink NavigateUri="https://www.semodia.com"
+                     RequestNavigate="OnHyperlinkRequestNavigate">Semodia</Hyperlink><Run Text=" for more information." />
+        </TextBlock>
+
+        <Separator Style="{StaticResource About.Separator}" />
+
+        <TextBlock Style="{StaticResource About.Footnote}"
+                   Text="© 2026 Vincent Schmitt / Supervisor Prof. Dr.-Ing. Rainer Drath / Pforzheim University of Applied Sciences" />
+        <TextBlock Style="{StaticResource About.Footnote}" Margin="0,0,0,8"
+                   Text="Licensed under the MIT License." />
+
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="1" Padding="18,10"
+            BorderBrush="{StaticResource About.Separator.Brush}" BorderThickness="0,1,0,0">
+      <Button Content="CLOSE" Click="OnCloseClick" IsCancel="True"
+              HorizontalAlignment="Right" MinWidth="112" Padding="10,5" FontSize="11" />
+    </Border>
+  </Grid>
+</mah:MetroWindow>

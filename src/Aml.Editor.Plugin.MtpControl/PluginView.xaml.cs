@@ -59,6 +59,13 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
             CommandToolTip = "Open an MTP container or AML file and load it into the editor",
             Command = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(OpenMtpFile)
         });
+
+        commands.Add(new PluginCommand
+        {
+            CommandName = "About",
+            CommandToolTip = "About MTP Control",
+            Command = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(OpenAbout)
+        });
     }
 
     public override bool CanClose => true;
@@ -202,6 +209,12 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
             _viewModel.EndpointUrlOverride = viewModel.EndpointUrl;
         };
         window.Show();
+    }
+
+    private void OpenAbout()
+    {
+        var main = Application.Current?.MainWindow;
+        new AboutWindow { Owner = main is { IsLoaded: true } ? main : null }.ShowDialog();
     }
 
     public void OnThemeChanged(ApplicationTheme theme)
