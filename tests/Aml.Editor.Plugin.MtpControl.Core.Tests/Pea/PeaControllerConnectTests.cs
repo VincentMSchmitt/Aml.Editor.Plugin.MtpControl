@@ -143,4 +143,59 @@ public class PeaControllerConnectTests
         Assert.Equal(PeaControllerState.Faulted, controller.State);
         Assert.Equal("simulated failure", controller.ConnectionError);
     }
+
+    [Fact]
+    public async Task ConnectedEndpointUrl_is_null_until_a_connection_succeeds()
+    {
+        var controller = NewController(new FakePeaConnection());
+        controller.LoadDocument(FixtureLoader.Bohrmodul());
+
+        Assert.Null(controller.ConnectedEndpointUrl);
+    }
+
+    /// <summary>The connected URL must reflect whatever EndpointCandidate was actually passed to
+    /// ConnectAsync — including a caller-supplied override that differs from the MTP's own declared
+    /// value — not the document's raw declared endpoint.</summary>
+    [Fact]
+    public async Task ConnectedEndpointUrl_reflects_an_overridden_endpoint_actually_used_to_connect()
+    {
+        var controller = NewController(new FakePeaConnection());
+        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        var overridden = controller.EndpointCandidates[0] with { Url = "opc.tcp://127.0.0.1:4840" };
+
+        await controller.ConnectAsync(
+            overridden, new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
+
+        Assert.Equal("opc.tcp://127.0.0.1:4840", controller.ConnectedEndpointUrl);
+        Assert.NotEqual(controller.EndpointCandidates[0].Url, controller.ConnectedEndpointUrl);
+    }
+
+    [Fact]
+    public async Task ConnectedEndpointUrl_clears_on_disconnect()
+    {
+        var controller = NewController(new FakePeaConnection());
+        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        await controller.ConnectAsync(
+            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
+
+        await controller.DisconnectAsync(CancellationToken.None);
+
+        Assert.Null(controller.ConnectedEndpointUrl);
+    }
+
+    [Fact]
+    public async Task ConnectedEndpointUrl_stays_null_after_a_failed_connect()
+    {
+        var controller = NewController(new ThrowingConnection());
+        controller.LoadDocument(FixtureLoader.Bohrmodul());
+
+        await Assert.ThrowsAsync<PeaConnectionException>(() =>
+            controller.ConnectAsync(
+                controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
+                applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None));
+
+        Assert.Null(controller.ConnectedEndpointUrl);
+    }
 }

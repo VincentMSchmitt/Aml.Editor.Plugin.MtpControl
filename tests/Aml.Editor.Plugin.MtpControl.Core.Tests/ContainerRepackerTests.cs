@@ -1,0 +1,147 @@
+using System.IO.Compression;
+using Aml.Editor.Plugin.MtpControl.Core.Containers;
+using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
+using Aml.Engine.CAEX;
+using Xunit;
+
+namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
+
+public class ContainerRepackerTests
+{
+    private const string BohrmodulOpcUaServerElementId = "abf55672-7e22-4ab5-9fff-75cfc3b2694a";
+
+    private static string CopyFixtureToTempDirectory(string fixtureName)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"repack-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var destination = Path.Combine(directory, fixtureName);
+        File.Copy(FixtureLoader.Path(fixtureName), destination);
+        return destination;
+    }
+
+    private static Dictionary<string, byte[]> ReadEntries(string containerPath)
+    {
+        using var zip = ZipFile.OpenRead(containerPath);
+        var result = new Dictionary<string, byte[]>();
+        foreach (var entry in zip.Entries)
+        {
+            using var stream = entry.Open();
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            result[entry.FullName] = buffer.ToArray();
+        }
+        return result;
+    }
+
+    [Fact]
+    public async Task RepackAsync_replaces_the_manifest_and_leaves_every_other_entry_byte_identical()
+    {
+        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var directory = Path.GetDirectoryName(containerPath)!;
+        try
+        {
+            var originalEntries = ReadEntries(containerPath);
+
+            var manifestPath = new MtpContainerReader().ExtractEmbeddedAml(containerPath);
+            var document = CAEXDocument.LoadFromFile(manifestPath);
+            await new EditorDocumentEndpointWriter().WriteAsync(
+                document, BohrmodulOpcUaServerElementId, "opc.tcp://repacked-host:4840", CancellationToken.None);
+            document.SaveToFile(manifestPath, true);
+
+            var repacker = new ContainerRepacker();
+            var result = await repacker.RepackAsync(
+                containerPath, manifestPath, "opc.tcp://repacked-host:4840", CancellationToken.None);
+
+            Assert.Equal("opc.tcp://repacked-host:4840", result.EndpointUrl);
+            Assert.True(File.Exists(result.BackupPath));
+
+            var repackedEntries = ReadEntries(containerPath);
+            Assert.Equal(
+                originalEntries.Keys.OrderBy(k => k, StringComparer.Ordinal),
+                repackedEntries.Keys.OrderBy(k => k, StringComparer.Ordinal));
+            foreach (var name in originalEntries.Keys.Where(n => !n.EndsWith(".aml", StringComparison.OrdinalIgnoreCase)))
+                Assert.Equal(originalEntries[name], repackedEntries[name]);
+
+            var reopenedManifest = new MtpContainerReader().ExtractEmbeddedAml(containerPath);
+            var reopenedDocument = CAEXDocument.LoadFromFile(reopenedManifest);
+            var candidates = EndpointResolver.Resolve(reopenedDocument);
+            Assert.Equal("opc.tcp://repacked-host:4840", Assert.Single(candidates).Url);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RepackAsync_refuses_a_container_with_an_unrecognized_entry()
+    {
+        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var directory = Path.GetDirectoryName(containerPath)!;
+        try
+        {
+            using (var zip = ZipFile.Open(containerPath, ZipArchiveMode.Update))
+            {
+                var extra = zip.CreateEntry("signature.p7s");
+                using var stream = extra.Open();
+                using var writer = new StreamWriter(stream);
+                writer.Write("not a real signature");
+            }
+
+            var manifestPath = new MtpContainerReader().ExtractEmbeddedAml(containerPath);
+            var repacker = new ContainerRepacker();
+
+            var ex = await Assert.ThrowsAsync<RepackException>(() => repacker.RepackAsync(
+                containerPath, manifestPath, "opc.tcp://localhost:4840", CancellationToken.None));
+            Assert.Contains("signature.p7s", ex.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RepackAsync_refuses_and_leaves_no_temp_file_when_verification_fails()
+    {
+        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var directory = Path.GetDirectoryName(containerPath)!;
+        try
+        {
+            // The saved manifest still declares the fixture's real endpoint, not this one — the
+            // post-build verification must catch the mismatch.
+            var manifestPath = new MtpContainerReader().ExtractEmbeddedAml(containerPath);
+            var repacker = new ContainerRepacker();
+
+            await Assert.ThrowsAsync<RepackException>(() => repacker.RepackAsync(
+                containerPath, manifestPath, "opc.tcp://does-not-match:4840", CancellationToken.None));
+
+            Assert.Equal([containerPath], Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RepackAsync_leaves_no_temp_file_when_the_saved_manifest_cannot_be_read()
+    {
+        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var directory = Path.GetDirectoryName(containerPath)!;
+        try
+        {
+            var missingManifestPath = Path.Combine(directory, "does-not-exist.aml");
+            var repacker = new ContainerRepacker();
+
+            await Assert.ThrowsAnyAsync<Exception>(() => repacker.RepackAsync(
+                containerPath, missingManifestPath, "opc.tcp://localhost:4840", CancellationToken.None));
+
+            Assert.Equal([containerPath], Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+}

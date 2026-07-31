@@ -43,6 +43,8 @@
                     <Button Content="Monitor" Command="{Binding DisarmCommand}" Margin="0,0,4,0" Padding="8,2" />
                     <Button Content="Control" Command="{Binding ArmCommand}" Padding="8,2" />
                 </StackPanel>
+                <Button Content="Open MTP file…" Click="OpenMtpFile_Click"
+                        HorizontalAlignment="Left" Margin="2" Padding="8,2" />
                 <Button Content="Settings…" Click="Settings_Click"
                         HorizontalAlignment="Left" Margin="2" Padding="8,2" />
                 <TextBlock Text="⚠ CONTROL ARMED" FontWeight="Bold" Foreground="OrangeRed" Margin="2"

@@ -1,6 +1,8 @@
 using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
+using Aml.Editor.Plugin.MtpControl.Core.Containers;
 using Aml.Editor.Plugin.MtpControl.Core.Credentials;
+using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
@@ -36,6 +38,11 @@ public sealed class PeaController : IAsyncDisposable
     private readonly Dictionary<NodeRef, RoutingTarget> _routing = new();
 
     private IPeaConnection? _connection;
+    private readonly IReadOnlyList<IEndpointWriter> _endpointWriters =
+        [new EditorDocumentEndpointWriter(), new ContainerRepackEndpointWriter()];
+    private readonly IContainerRepacker _containerRepacker = new ContainerRepacker();
+    private CAEXDocument? _document;
+    private string? _lastWrittenEndpointUrl;
 
     public PeaController(
         Func<PeaConnectionOptions, IPeaConnection>? connectionFactory = null,
@@ -53,6 +60,10 @@ public sealed class PeaController : IAsyncDisposable
     public PeaControllerState State { get; private set; } = PeaControllerState.Idle;
 
     public PeaModel? Model { get; private set; }
+
+    public MtpSource? Source { get; private set; }
+
+    public bool IsContainerOutOfDate { get; private set; }
 
     public ArmedState Armed { get; private set; }
 
@@ -84,6 +95,12 @@ public sealed class PeaController : IAsyncDisposable
     /// <summary>Per-node resolution outcome from the most recent successful connect.</summary>
     public NodeResolutionReport? NodeResolution { get; private set; }
 
+    /// <summary>The endpoint URL the live connection is actually using — not necessarily the MTP's
+    /// declared value, since a caller may pass an <see cref="EndpointCandidate"/> with an overridden
+    /// <c>Url</c> into <see cref="ConnectAsync"/>. Null whenever <see cref="State"/> isn't
+    /// <see cref="PeaControllerState.Connected"/>.</summary>
+    public string? ConnectedEndpointUrl { get; private set; }
+
     /// <summary>Live state of every service, or null before the document has ever been loaded.</summary>
     public PeaSnapshot? Snapshot => Model is null
         ? null
@@ -93,7 +110,7 @@ public sealed class PeaController : IAsyncDisposable
 
     public event EventHandler? Changed;
 
-    public void LoadDocument(CAEXDocument document)
+    public void LoadDocument(CAEXDocument document, MtpSource? source = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         Disarm();
@@ -101,6 +118,11 @@ public sealed class PeaController : IAsyncDisposable
         var result = MtpModelExtractor.Extract(document);
         _accumulators.Clear();
         _routing.Clear();
+        _document = document;
+        Source = source;
+        IsContainerOutOfDate = false;
+        _lastWrittenEndpointUrl = null;
+        ConnectedEndpointUrl = null;
 
         if (result.IsOk)
         {
@@ -127,8 +149,51 @@ public sealed class PeaController : IAsyncDisposable
         NodeResolution = null;
         _accumulators.Clear();
         _routing.Clear();
+        _document = null;
+        Source = null;
+        IsContainerOutOfDate = false;
+        _lastWrittenEndpointUrl = null;
+        ConnectedEndpointUrl = null;
         State = PeaControllerState.Idle;
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public Task<EndpointWriteResult> WriteEndpointToDocumentAsync(
+        string elementId, string endpointUrl, CancellationToken ct)
+    {
+        if (_document is null || Source is null)
+            throw new InvalidOperationException("No document is loaded.");
+
+        var writer = _endpointWriters.First(w => w.AppliesTo(Source!));
+        return WriteAndRefreshAsync(writer, elementId, endpointUrl, ct);
+    }
+
+    private async Task<EndpointWriteResult> WriteAndRefreshAsync(
+        IEndpointWriter writer, string elementId, string endpointUrl, CancellationToken ct)
+    {
+        var result = await writer.WriteAsync(_document!, elementId, endpointUrl, ct);
+        if (result.Outcome == EndpointWriteOutcome.AppliedContainerOutOfDate)
+            IsContainerOutOfDate = true;
+        _lastWrittenEndpointUrl = endpointUrl;
+
+        var extraction = MtpModelExtractor.Extract(_document!);
+        if (extraction.IsOk) Model = extraction.Value;
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return result;
+    }
+
+    public async Task<RepackResult> RepackContainerAsync(string savedManifestPath, CancellationToken ct)
+    {
+        if (Source is not MtpSource.Container container)
+            throw new InvalidOperationException("The loaded MTP is not a container.");
+        if (_lastWrittenEndpointUrl is null)
+            throw new InvalidOperationException("No endpoint has been applied to this document yet.");
+
+        var result = await _containerRepacker.RepackAsync(container.Path, savedManifestPath, _lastWrittenEndpointUrl, ct);
+        IsContainerOutOfDate = false;
+        Changed?.Invoke(this, EventArgs.Empty);
+        return result;
     }
 
     public async Task ConnectAsync(
@@ -141,6 +206,7 @@ public sealed class PeaController : IAsyncDisposable
 
         State = PeaControllerState.Connecting;
         ConnectionError = null;
+        ConnectedEndpointUrl = null;
         Changed?.Invoke(this, EventArgs.Empty);
 
         var options = BuildOptions(endpoint, settings, sessionName, applicationName, sessionTimeout);
@@ -158,6 +224,7 @@ public sealed class PeaController : IAsyncDisposable
                 await connection.SubscribeAsync(nodes, OnValueChanged, ct);
 
             State = PeaControllerState.Connected;
+            ConnectedEndpointUrl = endpoint.Url;
         }
         catch (Exception ex)
         {
@@ -183,6 +250,7 @@ public sealed class PeaController : IAsyncDisposable
         _accumulators.Clear();
         _routing.Clear();
         NodeResolution = null;
+        ConnectedEndpointUrl = null;
         State = Model is null ? PeaControllerState.Idle : PeaControllerState.Extracted;
         Changed?.Invoke(this, EventArgs.Empty);
     }

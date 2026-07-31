@@ -3,6 +3,7 @@ using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Commands;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Credentials;
+using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
@@ -22,7 +23,10 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     private readonly IPluginSettingsStore<PluginSettings> _store;
     private readonly PeaController _controller;
     private readonly PluginSettings _loaded;
-    private readonly EndpointCandidate _mtpEndpoint;
+    private EndpointCandidate _mtpEndpoint;
+    private readonly Func<string?> _getLastSavedManifestPath;
+    private readonly Action _clearLastSavedManifestPath;
+    private readonly string _loadedEndpointUrl;
     private readonly string _loadedSessionName;
     private readonly string _loadedApplicationName;
     private readonly int _loadedSessionTimeoutSeconds;
@@ -67,11 +71,19 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
     public SettingsWindowViewModel(
         IPluginSettingsStore<PluginSettings> store, PeaController controller, EndpointCandidate mtpEndpoint,
-        string currentSessionName, string currentApplicationName, int currentSessionTimeoutSeconds)
+        string initialEndpointUrl, string currentSessionName, string currentApplicationName,
+        int currentSessionTimeoutSeconds, Func<string?> getLastSavedManifestPath, Action clearLastSavedManifestPath)
     {
         _store = store;
         _controller = controller;
+        // The MTP's actual declared endpoint (PeaPanelViewModel.DeclaredEndpoint) — the comparison
+        // baseline for CanApplyToMtp/ResetEndpointCommand. Deliberately NOT the session-effective
+        // value: if it were, an already-active session override would make the two look identical
+        // from the moment this window opens, permanently disabling Apply to MTP for that value even
+        // though the document itself was never written to.
         _mtpEndpoint = mtpEndpoint;
+        _getLastSavedManifestPath = getLastSavedManifestPath;
+        _clearLastSavedManifestPath = clearLastSavedManifestPath;
         _loaded = _store.Load();
 
         _startInMonitorMode = _loaded.StartInMonitorMode;
@@ -79,7 +91,12 @@ public sealed class SettingsWindowViewModel : ViewModelBase
         _openAmlInEditor = _loaded.OpenAmlInEditor;
         _writeEndpointToMtp = _loaded.WriteEndpointToMtp;
 
-        _endpointUrl = mtpEndpoint.Url;
+        // Shown to the user (may already reflect an active session override); kept separate from
+        // _mtpEndpoint.Url above and snapshotted here so the reconnect-required check in SaveAsync
+        // asks "did the user change anything in this window" rather than "does this differ from the
+        // document" — those are different questions.
+        _endpointUrl = initialEndpointUrl;
+        _loadedEndpointUrl = initialEndpointUrl;
         _loadedSessionName = currentSessionName;
         _loadedApplicationName = currentApplicationName;
         _sessionName = currentSessionName;
@@ -123,6 +140,9 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, onError: ex => ErrorText = ex.Message);
         CancelCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty));
+
+        ApplyToMtpCommand = new AsyncRelayCommand(ApplyToMtpAsync, CanApplyToMtp, ex => ErrorText = ex.Message);
+        RepackCommand = new AsyncRelayCommand(RepackAsync, CanRepack, ex => ErrorText = ex.Message);
     }
 
     private static string CredentialTargetName(string endpointUrl) => CredentialTarget.For(endpointUrl);
@@ -151,7 +171,7 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     public bool WriteEndpointToMtp
     {
         get => _writeEndpointToMtp;
-        set => SetField(ref _writeEndpointToMtp, value);
+        set { if (SetField(ref _writeEndpointToMtp, value)) ApplyToMtpCommand.RaiseCanExecuteChanged(); }
     }
 
     public string? ErrorText
@@ -162,12 +182,67 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
     // Connection tab
 
-    public string EndpointUrl { get => _endpointUrl; set => SetField(ref _endpointUrl, value); }
+    public string EndpointUrl
+    {
+        get => _endpointUrl;
+        set { if (SetField(ref _endpointUrl, value)) ApplyToMtpCommand.RaiseCanExecuteChanged(); }
+    }
     public string SessionName { get => _sessionName; set => SetField(ref _sessionName, value); }
     public string ApplicationName { get => _applicationName; set => SetField(ref _applicationName, value); }
     public int SessionTimeoutSeconds { get => _sessionTimeoutSeconds; set => SetField(ref _sessionTimeoutSeconds, value); }
 
     public RelayCommand ResetEndpointCommand { get; private set; } = null!;
+
+    public AsyncRelayCommand ApplyToMtpCommand { get; }
+
+    public AsyncRelayCommand RepackCommand { get; }
+
+    public bool ShowRepack => _controller.Source is MtpSource.Container && _controller.IsContainerOutOfDate;
+
+    private bool CanApplyToMtp() =>
+        WriteEndpointToMtp && !string.IsNullOrWhiteSpace(EndpointUrl) && EndpointUrl != _mtpEndpoint.Url;
+
+    private bool CanRepack() => ShowRepack;
+
+    private async Task ApplyToMtpAsync()
+    {
+        ErrorText = null;
+        await _controller.WriteEndpointToDocumentAsync(_mtpEndpoint.ElementId, EndpointUrl, CancellationToken.None);
+
+        var refreshed = _controller.EndpointCandidates.FirstOrDefault(c => c.ElementId == _mtpEndpoint.ElementId);
+        if (refreshed is not null) _mtpEndpoint = refreshed;
+
+        _clearLastSavedManifestPath();
+        OnPropertyChanged(nameof(ShowRepack));
+        ApplyToMtpCommand.RaiseCanExecuteChanged();
+        RepackCommand.RaiseCanExecuteChanged();
+    }
+
+    private async Task RepackAsync()
+    {
+        ErrorText = null;
+        var savedPath = _getLastSavedManifestPath();
+        if (savedPath is null)
+        {
+            System.Windows.MessageBox.Show(
+                "Save the document in the editor before repacking.", "Repack container",
+                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+            return;
+        }
+
+        var containerPath = ((MtpSource.Container)_controller.Source!).Path;
+        var confirmed = System.Windows.MessageBox.Show(
+            $"Repack '{System.IO.Path.GetFileName(containerPath)}' from the currently saved document. " +
+            "This publishes all edits made since the container was opened.",
+            "Repack container",
+            System.Windows.MessageBoxButton.OKCancel,
+            System.Windows.MessageBoxImage.Question);
+        if (confirmed != System.Windows.MessageBoxResult.OK) return;
+
+        await _controller.RepackContainerAsync(savedPath, CancellationToken.None);
+        System.Windows.MessageBox.Show("Repack complete.", "Repack container",
+            System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+    }
 
     // Certificates tab
 
@@ -287,7 +362,7 @@ public sealed class SettingsWindowViewModel : ViewModelBase
         }
 
         var requiresReconnectChanged =
-            EndpointUrl != _mtpEndpoint.Url
+            EndpointUrl != _loadedEndpointUrl
             || SessionName != _loadedSessionName
             || ApplicationName != _loadedApplicationName
             || SessionTimeoutSeconds != _loadedSessionTimeoutSeconds

@@ -34,6 +34,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
     private string _applicationName = "Aml.Editor.Plugin.MtpControl";
     private int _sessionTimeoutSeconds = 60;
     private string? _endpointUrlOverride;
+    private string? _lastSavedManifestPath;
 
     public PeaPanelViewModel(Dispatcher dispatcher)
     {
@@ -109,15 +110,29 @@ public sealed class PeaPanelViewModel : ViewModelBase
 
     public PeaController Controller => _controller;
 
+    /// <summary>The MTP's actual declared endpoint, with no session override applied — the correct
+    /// baseline for "does this differ from what the document declares" comparisons (e.g. the
+    /// Settings window's Apply-to-MTP gating). <see cref="CurrentEndpoint"/> is the session-effective
+    /// value (declared + override); the two must not be conflated, or a caller-visible edit that
+    /// matches an already-active override reads as "no change."</summary>
+    public EndpointCandidate? DeclaredEndpoint =>
+        _controller.EndpointCandidates.Count == 1 ? _controller.EndpointCandidates[0] : SelectedEndpoint;
+
     public EndpointCandidate? CurrentEndpoint
     {
         get
         {
-            var endpoint = _controller.EndpointCandidates.Count == 1 ? _controller.EndpointCandidates[0] : SelectedEndpoint;
+            var endpoint = DeclaredEndpoint;
             if (endpoint is null) return null;
             return EndpointUrlOverride is not null ? endpoint with { Url = EndpointUrlOverride } : endpoint;
         }
     }
+
+    public string? LastSavedManifestPath => _lastSavedManifestPath;
+
+    public void OnDocumentSaved(string path) => _lastSavedManifestPath = path;
+
+    public void ClearLastSavedManifestPath() => _lastSavedManifestPath = null;
 
     public RelayCommand ArmCommand { get; private set; } = null!;
 
@@ -131,21 +146,28 @@ public sealed class PeaPanelViewModel : ViewModelBase
     private bool CanDisconnect => _controller.State is PeaControllerState.Connected or PeaControllerState.Faulted;
 
     /// <summary>Called from <see cref="PluginView.ChangeAMLFilePath"/>. Fire-and-forget by design
-    /// — the editor's own call must not block (mirrors MtpVerification's ActivateSafeAsync).</summary>
-    public void OnDocumentPathChanged(string amlFilePath) => _ = OnDocumentPathChangedSafeAsync(amlFilePath);
+    /// — the editor's own call must not block (mirrors MtpVerification's ActivateSafeAsync).
+    /// <paramref name="liveDocument"/> is the editor's own <see cref="CAEXDocument"/> instance when
+    /// the host provided one via <c>DocumentLoaded</c> — using it instead of re-parsing from disk is
+    /// what makes an "Apply to MTP" edit an ordinary editor edit with a dirty flag and undo (parent
+    /// design spec §6.1 "one document, not two"). Falls back to <c>LoadFromFile</c> when null (a
+    /// host that never calls <c>DocumentLoaded</c>).</summary>
+    public void OnDocumentPathChanged(string amlFilePath, MtpSource source, CAEXDocument? liveDocument) =>
+        _ = OnDocumentPathChangedSafeAsync(amlFilePath, source, liveDocument);
 
     /// <summary>Called from <see cref="PluginView.DocumentUnLoaded"/>.</summary>
     public void OnDocumentClosed() => _ = OnDocumentClosedSafeAsync();
 
-    private async Task OnDocumentPathChangedSafeAsync(string amlFilePath)
+    private async Task OnDocumentPathChangedSafeAsync(string amlFilePath, MtpSource source, CAEXDocument? liveDocument)
     {
         try
         {
             if (_controller.State is PeaControllerState.Connected or PeaControllerState.Connecting)
                 await _controller.DisconnectAsync(CancellationToken.None);
 
-            var document = CAEXDocument.LoadFromFile(amlFilePath);
-            _controller.LoadDocument(document);
+            var document = liveDocument ?? CAEXDocument.LoadFromFile(amlFilePath);
+            _controller.LoadDocument(document, source);
+            _lastSavedManifestPath = null;
         }
         catch (Exception ex)
         {
@@ -160,6 +182,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
             if (_controller.State is PeaControllerState.Connected or PeaControllerState.Connecting)
                 await _controller.DisconnectAsync(CancellationToken.None);
             _controller.UnloadDocument();
+            _lastSavedManifestPath = null;
         }
         catch (Exception ex)
         {
@@ -214,9 +237,11 @@ public sealed class PeaPanelViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsArmed));
     }
 
-    private string CurrentEndpointUrl() =>
-        (_controller.EndpointCandidates.Count == 1 ? _controller.EndpointCandidates[0] : SelectedEndpoint)?.Url
-        ?? string.Empty;
+    /// <summary>The URL actually driving the live connection — not re-derived from
+    /// <see cref="EndpointCandidates"/>/<see cref="SelectedEndpoint"/>, since those never reflect
+    /// <see cref="EndpointUrlOverride"/> and would silently show the MTP's declared value instead of
+    /// whatever endpoint Connect actually used.</summary>
+    private string CurrentEndpointUrl() => _controller.ConnectedEndpointUrl ?? string.Empty;
 
     private void UpdateServiceRows()
     {

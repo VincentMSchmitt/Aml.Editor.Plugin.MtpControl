@@ -176,6 +176,39 @@ phases 3-6's checks).
     with Reconnect now, and confirm the panel's live-update cadence and the vendor HMI's own
     keep-alive behavior both reflect the new values.
 
+## Phase 8 — endpoint write-back and repack
+
+Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
+phases 3-7's checks).
+
+Steps 6-8 require the real AML Editor, not the `PlugInDevelopment_V8` sandbox — the sandbox host never
+implements `INotifyAMLDocumentSaved`, so `DocumentSaved` never fires there and the repack flow cannot be
+exercised end-to-end in it.
+
+1. Click "Open MTP file…", pick `Bohrmodul_new.mtp`. Confirm it opens in the editor and the panel
+   extracts and shows its 5 services, exactly as opening it via the editor's own File > Open does.
+2. Cancel the "Open MTP file…" picker: confirm nothing changes — no document load, no error.
+3. Open a bare `.aml` file directly through the editor's own File > Open (not the plugin's button).
+   Confirm the panel picks it up as normal — this is the `EditorDocument` path, not `Container`.
+4. With `Bohrmodul_new.mtp` opened via the plugin's button, open Settings > Connection. With
+   `WriteEndpointToMtp` off (Behaviour tab), confirm "Apply to MTP" stays disabled no matter what the
+   endpoint field contains.
+5. Turn `WriteEndpointToMtp` back on. Edit the endpoint field and click "Apply to MTP". Confirm no
+   confirmation dialog appears, the editor shows the document as dirty (unsaved-changes indicator),
+   and "Repack container…" becomes visible.
+6. Click "Repack container…" before saving in the editor: confirm it shows "Save the document in the
+   editor before repacking" and does nothing else.
+7. Save the document in the editor (Ctrl+S), then click "Repack container…": confirm the exact
+   confirmation wording ("Repack '<container>' from the currently saved document. This publishes all
+   edits made since the container was opened.") appears, and after confirming, "Repack complete."
+   shows.
+8. Close the document, reopen the just-repacked `.mtp` via "Open MTP file…" fresh, and confirm the
+   endpoint field now shows the edited value — the repack round-tripped correctly. Confirm a `.bak`
+   file sits beside the `.mtp` with the pre-repack bytes.
+9. Repeat steps 4-7 with a bare `.aml` file (not a container): confirm "Apply to MTP" behaves the
+   same way, "Repack container…" never appears (there is no container to repack), and the edited
+   endpoint is visible immediately as an ordinary editor edit needing no repack step.
+
 ## Not yet testable
 
 The trusted-*issuer* (CA) store still has no UI — the Settings window's Certificates tab covers

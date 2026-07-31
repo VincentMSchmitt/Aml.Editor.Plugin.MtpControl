@@ -13,6 +13,7 @@
     <mah:MetroWindow.Resources>
         <conv:IdentityKindToBoolConverter x:Key="IdentityKindToBoolConverter" />
         <conv:IdentityKindToVisibilityConverter x:Key="IdentityKindToVisibilityConverter" />
+        <conv:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     </mah:MetroWindow.Resources>
 
     <Grid Margin="14">
@@ -38,6 +39,11 @@
                     <TextBlock Text="Session timeout (seconds)" FontWeight="Bold" Margin="0,4,0,2" />
                     <TextBox Text="{Binding SessionTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" Width="80"
                              HorizontalAlignment="Left" />
+                    <Button Content="Apply to MTP" Command="{Binding ApplyToMtpCommand}" Padding="6,2"
+                            HorizontalAlignment="Left" Margin="0,8,0,4" />
+                    <Button Content="Repack container…" Command="{Binding RepackCommand}" Padding="6,2"
+                            HorizontalAlignment="Left" Margin="0,0,0,4"
+                            Visibility="{Binding ShowRepack, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </StackPanel>
             </TabItem>
             <TabItem Header="Security">
