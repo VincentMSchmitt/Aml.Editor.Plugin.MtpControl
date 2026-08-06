@@ -226,7 +226,6 @@
                     <CheckBox Content="Start in Monitor mode" IsChecked="{Binding StartInMonitorMode}" Margin="0,4" />
                     <CheckBox Content="Confirm before disruptive commands (Stop/Abort/Hold)"
                               IsChecked="{Binding ConfirmDisruptiveCommands}" Margin="0,4" />
-                    <CheckBox Content="Open extracted .aml in the editor" IsChecked="{Binding OpenAmlInEditor}" Margin="0,4" />
                     <CheckBox Content="Write edited endpoint back to the MTP"
                               IsChecked="{Binding WriteEndpointToMtp}" Margin="0,4" />
                 </StackPanel>

@@ -10,10 +10,6 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Settings;
 /// </summary>
 public sealed class PluginSettings
 {
-    /// <summary>Extract a picked container's embedded .aml and hand it to the editor when opened via
-    /// the "Open MTP file…" toolbar button.</summary>
-    public bool OpenAmlInEditor { get; set; } = true;
-
     /// <summary>Gates the Settings window's Connection-tab "Apply to MTP" action (spec §6.3). When
     /// false, an edited endpoint stays a session-only override.</summary>
     public bool WriteEndpointToMtp { get; set; } = true;

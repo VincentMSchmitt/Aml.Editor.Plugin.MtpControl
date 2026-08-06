@@ -35,7 +35,6 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
     private bool _startInMonitorMode;
     private bool _confirmDisruptiveCommands;
-    private bool _openAmlInEditor;
     private bool _writeEndpointToMtp;
     private string? _errorText;
 
@@ -88,7 +87,6 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
         _startInMonitorMode = _loaded.StartInMonitorMode;
         _confirmDisruptiveCommands = _loaded.ConfirmDisruptiveCommands;
-        _openAmlInEditor = _loaded.OpenAmlInEditor;
         _writeEndpointToMtp = _loaded.WriteEndpointToMtp;
 
         // Shown to the user (may already reflect an active session override); kept separate from
@@ -160,12 +158,6 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     {
         get => _confirmDisruptiveCommands;
         set => SetField(ref _confirmDisruptiveCommands, value);
-    }
-
-    public bool OpenAmlInEditor
-    {
-        get => _openAmlInEditor;
-        set => SetField(ref _openAmlInEditor, value);
     }
 
     public bool WriteEndpointToMtp
@@ -396,7 +388,6 @@ public sealed class SettingsWindowViewModel : ViewModelBase
         {
             StartInMonitorMode = StartInMonitorMode,
             ConfirmDisruptiveCommands = ConfirmDisruptiveCommands,
-            OpenAmlInEditor = OpenAmlInEditor,
             WriteEndpointToMtp = WriteEndpointToMtp,
             SecurityMode = SecurityMode,
             SecurityPolicyUri = SecurityPolicyUri,

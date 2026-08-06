@@ -32,6 +32,22 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     /// echo must not be mistaken for the user switching to an unrelated document.</summary>
     private string? _lastOpenedAmlPath;
 
+    /// <summary>Set immediately before a self-triggered <c>OpenCAEXFile</c> call (in
+    /// <see cref="OpenMtpFile"/>) and consumed by whichever of <see cref="DocumentUnLoaded"/> or
+    /// <see cref="ChangeAMLFilePath"/> the host calls first afterward. Confirmed against the real
+    /// AML Editor — distinct from the open-source sandbox host this plugin was otherwise built
+    /// against — that a plugin-triggered <c>OpenCAEXFile</c> call is followed by a
+    /// <see cref="DocumentUnLoaded"/> call as a side effect of the host's own document-swap
+    /// machinery, not necessarily by <see cref="ChangeAMLFilePath"/>. Without this guard, that
+    /// <see cref="DocumentUnLoaded"/> call is indistinguishable from a genuine close and would
+    /// wipe the just-opened container (and disconnect the panel) before the panel ever gets a
+    /// chance to populate. Mirrors MtpVerification's <c>MtpPluginController._awaitingOwnEditorEcho</c>.
+    /// The <see cref="DocumentUnLoaded"/> check is additionally bounded by
+    /// <c>_lastOpenedAmlPath is not null</c>, so a flag left set after <see cref="ChangeAMLFilePath"/>'s
+    /// else branch clears <see cref="_lastOpenedAmlPath"/> for an unrelated document can never swallow
+    /// a later, genuinely unrelated close.</summary>
+    private bool _awaitingOwnEditorEcho;
+
     /// <summary>Captured by <see cref="DocumentLoaded"/> and consumed by the next
     /// <see cref="ChangeAMLFilePath"/> call — the host calls <c>DocumentLoaded</c> then
     /// <c>ChangeAMLFilePath</c> in that order (see <c>ActiveDocumentViewModel.PropagateFileOpenEventToPlugins</c>
@@ -88,6 +104,14 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
             // directly), and the second call for the same path must still match as a Container. They
             // are cleared only when a genuinely different path arrives (the else branch below) or on
             // DocumentUnLoaded.
+
+            // This call is the recognized echo of our own OpenCAEXFile — consume the flag now.
+            // Left untouched in the else branch below: if this ChangeAMLFilePath call is for a
+            // genuinely different document, our own open's echo may still be an unconsumed
+            // DocumentUnLoaded arriving later, and the flag must survive to guard it — clearing
+            // unconditionally here would unguard that later call and reintroduce the exact race
+            // this field exists to prevent.
+            _awaitingOwnEditorEcho = false;
         }
         else
         {
@@ -117,6 +141,17 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
 
     public void DocumentUnLoaded()
     {
+        // The real AML Editor fires this as a side effect of its own document-swap machinery
+        // immediately after our own OpenCAEXFile call returns — not only on a genuine
+        // user-driven close. The first DocumentUnLoaded right after our own open is that noise,
+        // not "the user closed everything" — swallow it instead of wiping the container we just
+        // set and disconnecting the panel.
+        if (_awaitingOwnEditorEcho && _lastOpenedAmlPath is not null)
+        {
+            _awaitingOwnEditorEcho = false;
+            return;
+        }
+
         _pendingContainerPath = null;
         _lastOpenedAmlPath = null;
         _viewModel.OnDocumentClosed();
@@ -139,7 +174,41 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         };
         if (dlg.ShowDialog() != true) return;
 
+        var preflight = new LocalPreflightValidator().Validate(dlg.FileName);
+        if (preflight.HasBlockingErrors)
+        {
+            var joined = string.Join("; ", preflight.Diagnostics.Where(d => d.Blocking).Select(d => d.Message));
+            MessageBox.Show($"Could not open container: {joined}", "Open MTP file",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        // Not blocking at the preflight level — the reader defers to a real parse for this —
+        // but there is nothing to extract or hand to the editor without it, so this refuses it
+        // explicitly rather than silently doing nothing.
+        var noAmlEntry = preflight.Diagnostics.FirstOrDefault(d => d.Code == LocalPreflightValidator.NoAmlEntryCode);
+        if (noAmlEntry is not null)
+        {
+            MessageBox.Show($"Could not open container: {noAmlEntry.Message}",
+                "Open MTP file", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
         var reader = new MtpContainerReader();
+
+        // A full parse before anything is extracted or remembered: preflight only checks the
+        // ZIP/entry shape, not whether the embedded (or bare) AML is actually well-formed.
+        try
+        {
+            reader.Read(dlg.FileName);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not open container: {ex.Message}", "Open MTP file",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
         string amlPath;
         try
         {
@@ -147,22 +216,20 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Could not open '{dlg.FileName}': {ex.Message}", "Open MTP file",
+            MessageBox.Show($"Could not open container: {ex.Message}", "Open MTP file",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
-        var settingsPath = SettingsPath.InRoamingAppData("Aml.Editor.Plugin.MtpControl");
-        var settings = new JsonSettingsStore<PluginSettings>(settingsPath).Load();
-        if (!settings.OpenAmlInEditor) return;
-
         _pendingContainerPath = dlg.FileName;
         _lastOpenedAmlPath = amlPath; // set before OpenCAEXFile: the echo can land re-entrantly
+        _awaitingOwnEditorEcho = true; // same reasoning — see the field's doc comment
 
         if (this.OpenCAEXFile(amlPath, out var args)) return;
 
         _pendingContainerPath = null;
         _lastOpenedAmlPath = null;
+        _awaitingOwnEditorEcho = false;
         if (!args.Cancelled)
             MessageBox.Show("The editor did not open the file.", "Open MTP file",
                 MessageBoxButton.OK, MessageBoxImage.Error);

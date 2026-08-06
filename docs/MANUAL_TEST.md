@@ -209,6 +209,28 @@ exercised end-to-end in it.
    same way, "Repack container…" never appears (there is no container to repack), and the edited
    endpoint is visible immediately as an ordinary editor edit needing no repack step.
 
+## Open MTP file — preflight, parse validation, and echo guard (2026-08-06 porting)
+
+Requires the real AML Editor, not the `PlugInDevelopment_V8` sandbox — this checklist exists
+specifically because the sandbox's callback ordering for a plugin-triggered open is known to differ
+from the real editor's (see the `_awaitingOwnEditorEcho` doc comment in `PluginView.xaml.cs`).
+
+1. **The case this porting work exists for:** with the panel already connected to a PEA from a
+   previously opened document, click "Open MTP file…" and pick a different, valid `.mtp`. Confirm
+   the new document opens in the editor, the panel populates with the new document's services (not
+   left showing the old one), and the previous connection is actually torn down — not left silently
+   connected in the background pointing at a document the editor no longer shows.
+2. Point "Open MTP file…" at a file renamed to `.mtp` that is not actually a ZIP. Confirm a clean
+   "Could not open container: File is not a readable ZIP/MTP container." message, no crash, no
+   partial state (Validate/panel stay exactly as they were before the attempt).
+3. Point it at a `.mtp` ZIP with no `.aml` entry inside. Confirm "Could not open container: No .aml
+   entry found inside the container."
+4. Point it at a `.mtp` container whose embedded `.aml` is corrupt/unparseable (valid ZIP, invalid
+   AML). Confirm a clean "Could not open container: …" message instead of the corrupt file reaching
+   the editor.
+5. Open Settings > Behaviour tab: confirm there is no longer an "Open extracted .aml in the editor"
+   checkbox — it was removed as part of this porting work.
+
 ## Not yet testable
 
 The trusted-*issuer* (CA) store still has no UI — the Settings window's Certificates tab covers
