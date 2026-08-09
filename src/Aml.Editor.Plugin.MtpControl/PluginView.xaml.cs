@@ -1,5 +1,5 @@
 using System.Windows;
-using System.Windows.Controls;
+using System.Windows.Input;
 using Aml.Editor.Plugin.Contracts;
 using Aml.Editor.Plugin.Contracts.Commanding;
 using Aml.Editor.Plugin.WPFBase;
@@ -56,24 +56,52 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     /// discarded and re-parsed from disk (parent design spec §6.1 "one document, not two").</summary>
     private CAEXDocument? _pendingLiveDocument;
 
+    /// <summary>Backs the "Open MTP file" menu command — gated on <see cref="PluginViewBase.IsActive"/>
+    /// (via <see cref="ActivateCommandExecute"/>/<see cref="TerminateCommandExecute"/>) the same way
+    /// MtpVerificationPlugin gates its own menu commands on its controller's <c>IsActive</c>.</summary>
+    private readonly Aml.Editor.Plugin.MtpControl.Commands.RelayCommand _openMtpFileCommand;
+
+    /// <summary>Backs the "Settings" menu command — see <see cref="_openMtpFileCommand"/>.</summary>
+    private readonly Aml.Editor.Plugin.MtpControl.Commands.RelayCommand _settingsCommand;
+
     public PluginView()
     {
         InitializeComponent();
         DisplayName = "MTP Control";
         IsReactive = true;
 
-        _viewModel = new PeaPanelViewModel(Dispatcher);
+        // The resolver has to be this control's own TryFindResource, not the application's:
+        // ApplyTheme writes StatusBrushes into this control's Resources, and a state box asking
+        // Application.Current for "State.Active.Brush" gets nothing and paints transparent.
+        _viewModel = new PeaPanelViewModel(Dispatcher, key => TryFindResource(key) as System.Windows.Media.Brush);
         DataContext = _viewModel;
+
+        var scrollBehavior = new Behaviors.ExpandIntoViewBehavior(ServiceScroller, ServiceList);
+        _viewModel.ExpandRequested += (_, refId) => scrollBehavior.BringIntoView(refId);
+
+        _openMtpFileCommand = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(OpenMtpFile, () => IsActive);
+        _settingsCommand = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(() => OpenSettings(), () => IsActive);
 
         // Menu entry mirroring the sibling MtpVerification plugin's own "Open MTP file" command
         // (Aml.Editor.Plugin.MtpVerification's MtpVerificationPlugin.cs) — reachable from the
         // editor's PlugIns menu in addition to this panel's own toolbar button, both driving the
-        // same OpenMtpFile() logic.
+        // same OpenMtpFile() logic. Only enabled once the plugin is activated, same as
+        // MtpVerification gates its equivalent menu commands.
         commands.Add(new PluginCommand
         {
             CommandName = "Open MTP file",
             CommandToolTip = "Open an MTP container or AML file and load it into the editor",
-            Command = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(OpenMtpFile)
+            Command = _openMtpFileCommand
+        });
+
+        // Menu entry mirroring the sibling MtpVerification plugin's own "Settings" command —
+        // reachable from the editor's PlugIns menu in addition to this panel's toolbar button,
+        // both driving the same OpenSettings() logic. Only enabled once the plugin is activated.
+        commands.Add(new PluginCommand
+        {
+            CommandName = "Settings",
+            CommandToolTip = "Configure connection, security, identity and other plugin settings",
+            Command = _settingsCommand
         });
 
         commands.Add(new PluginCommand
@@ -82,6 +110,25 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
             CommandToolTip = "About MTP Control",
             Command = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(OpenAbout)
         });
+
+        ApplyTheme();
+    }
+
+    /// <summary>Base sets <see cref="PluginViewBase.IsActive"/> to <c>true</c>; the menu commands'
+    /// <c>CanExecute</c> reads that flag, so they need telling it changed.</summary>
+    protected override void ActivateCommandExecute(object parameter)
+    {
+        base.ActivateCommandExecute(parameter);
+        _openMtpFileCommand.RaiseCanExecuteChanged();
+        _settingsCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>Mirrors <see cref="ActivateCommandExecute"/> for deactivation.</summary>
+    protected override void TerminateCommandExecute(object parameter)
+    {
+        base.TerminateCommandExecute(parameter);
+        _openMtpFileCommand.RaiseCanExecuteChanged();
+        _settingsCommand.RaiseCanExecuteChanged();
     }
 
     public override bool CanClose => true;
@@ -161,6 +208,8 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
 
     public void ApplicationClose() { }
 
+    /// <summary>The Idle body's "Open an MTP or AMLX file" link (spec §7). The panel's own
+    /// toolbar button is gone, so this and the editor menu command are the two ways in.</summary>
     private void OpenMtpFile_Click(object sender, RoutedEventArgs e) => OpenMtpFile();
 
     /// <summary>Shared by the toolbar button and the "Open MTP file" menu command registered in the
@@ -235,13 +284,25 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
                 MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
-    private void ProcedureOption_Selected(object sender, RoutedEventArgs e)
+    /// <summary>The whole two-line row is the expand toggle (spec §2.2). Routed through the view
+    /// model rather than flipping <c>IsExpanded</c> here, because single-expand and the one-shot
+    /// <see cref="PeaPanelViewModel.ExpandRequested"/> that Task 7's scroll behaviour listens for
+    /// both belong to <see cref="PeaPanelViewModel.ToggleExpanded"/> (spec §6.4).</summary>
+    private void ServiceRow_Click(object sender, MouseButtonEventArgs e)
     {
-        if (sender is ComboBoxItem { DataContext: ProcedureOptionViewModel option } && option.Select.CanExecute(null))
-            option.Select.Execute(null);
+        if (sender is FrameworkElement { DataContext: ServiceRowViewModel row })
+            _viewModel.ToggleExpanded(row);
     }
 
-    private void Settings_Click(object sender, RoutedEventArgs e)
+    /// <summary>The Faulted body's Certificate Manager link (spec §7). A rejected or untrusted
+    /// server certificate is the one connection failure an operator can resolve from inside this
+    /// plugin, so it opens Settings already on the tab that resolves it.</summary>
+    private void OpenCertificateManager_Click(object sender, RoutedEventArgs e) =>
+        OpenSettings(selectCertificatesTab: true);
+
+    /// <summary>Entry point for the "Settings" menu command registered in the constructor and for
+    /// the Certificate Manager link.</summary>
+    private void OpenSettings(bool selectCertificatesTab = false)
     {
         var declared = _viewModel.DeclaredEndpoint;
         if (declared is null)
@@ -267,6 +328,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         {
             Owner = main is { IsLoaded: true } ? main : null
         };
+        if (selectCertificatesTab) window.SelectCertificatesTab();
         window.Closed += (_, _) =>
         {
             if (!viewModel.Saved) return;
@@ -284,12 +346,22 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         new AboutWindow { Owner = main is { IsLoaded: true } ? main : null }.ShowDialog();
     }
 
-    public void OnThemeChanged(ApplicationTheme theme)
+    public void OnThemeChanged(ApplicationTheme theme) => ApplyTheme();
+
+    /// <summary>Re-resolves both the host's MahApps theme and this panel's semantic brushes.
+    /// Called once at construction and again whenever the editor changes theme.</summary>
+    private void ApplyTheme()
     {
         var applicationTheme = ControlzEx.Theming.ThemeManager.Current.DetectTheme(Application.Current);
         if (applicationTheme is null) return;
 
         Aml.Editor.Plugin.Contract.Theming.ThemeManager.ChangeTheme(Resources, applicationTheme.BaseColorScheme);
         ControlzEx.Theming.ThemeManager.Current.ChangeTheme(this, Resources, applicationTheme);
+        Theming.StatusBrushes.ApplyTo(Resources, applicationTheme);
+
+        // Everything else in the panel reaches these keys through DynamicResource and repaints by
+        // itself. The state machine's boxes do not: they hand resolved Brush objects to their
+        // bindings, so they need telling the palette moved underneath them.
+        _viewModel?.OnThemeChanged();
     }
 }

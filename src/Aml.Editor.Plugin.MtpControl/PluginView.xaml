@@ -7,150 +7,519 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:vm="clr-namespace:Aml.Editor.Plugin.MtpControl.ViewModels"
     xmlns:conv="clr-namespace:Aml.Editor.Plugin.MtpControl.Converters"
+    xmlns:controls="clr-namespace:Aml.Editor.Plugin.MtpControl.Controls"
     mc:Ignorable="d"
-    d:DesignWidth="280" d:DesignHeight="500">
+    d:DesignWidth="300" d:DesignHeight="620">
 
-    <aml:PluginControlBase.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/MahApps.Metro;component/Styles/Controls.xaml" />
-                <ResourceDictionary Source="/MahApps.Metro;component/Styles/Fonts.xaml" />
-                <ResourceDictionary Source="/MahApps.Metro;component/Styles/Themes/Light.Blue.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-            <conv:CountGreaterThanOneToVisibilityConverter x:Key="CountGreaterThanOneToVisibility" />
-            <conv:BoolToBoldConverter x:Key="BoolToBoldConverter" />
-            <conv:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
-        </ResourceDictionary>
-    </aml:PluginControlBase.Resources>
+  <aml:PluginControlBase.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/MahApps.Metro;component/Styles/Controls.xaml" />
+        <ResourceDictionary Source="/MahApps.Metro;component/Styles/Fonts.xaml" />
+      </ResourceDictionary.MergedDictionaries>
 
-    <DockPanel LastChildFill="True">
+      <conv:CountGreaterThanOneToVisibilityConverter x:Key="CountGreaterThanOneToVisibility" />
+      <conv:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+      <conv:ChannelAccessToLabelConverter x:Key="ChannelAccessToLabel" />
+      <conv:ChannelAccessToVisibilityConverter x:Key="ChannelAccessToVisibility" />
 
-        <Border DockPanel.Dock="Top" Style="{DynamicResource WindowToolBarBorderStyle}" Padding="4">
-            <StackPanel>
-                <TextBlock Text="{Binding StatusText}" FontWeight="Bold" Margin="2" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding ErrorText}" Foreground="Red" Margin="2" TextWrapping="Wrap" />
-                <ComboBox
-                    Margin="2"
-                    ItemsSource="{Binding AvailableEndpoints}"
-                    SelectedItem="{Binding SelectedEndpoint}"
-                    DisplayMemberPath="Url"
-                    Visibility="{Binding AvailableEndpoints.Count, Converter={StaticResource CountGreaterThanOneToVisibility}}" />
-                <StackPanel Orientation="Horizontal" Margin="2">
-                    <Button Content="Connect" Command="{Binding ConnectCommand}" Margin="0,0,4,0" Padding="8,2" />
-                    <Button Content="Disconnect" Command="{Binding DisconnectCommand}" Padding="8,2" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="2">
-                    <Button Content="Monitor" Command="{Binding DisarmCommand}" Margin="0,0,4,0" Padding="8,2" />
-                    <Button Content="Control" Command="{Binding ArmCommand}" Padding="8,2" />
-                </StackPanel>
-                <Button Content="Open MTP file…" Click="OpenMtpFile_Click"
-                        HorizontalAlignment="Left" Margin="2" Padding="8,2" />
-                <Button Content="Settings…" Click="Settings_Click"
-                        HorizontalAlignment="Left" Margin="2" Padding="8,2" />
-                <TextBlock Text="⚠ CONTROL ARMED" FontWeight="Bold" Foreground="OrangeRed" Margin="2"
-                           Visibility="{Binding IsArmed, Converter={StaticResource BoolToVisibilityConverter}}" />
-            </StackPanel>
+      <!-- ============================ shared bits ============================ -->
+
+      <!-- The four group labels of §2.3. Siblings at one rank, no divider rules between them. -->
+      <Style x:Key="GroupLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="9" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,0,0,3" />
+        <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.Gray5}" />
+      </Style>
+
+      <!-- One segment of a mode control. The active segment *is* the readout (§2.3), so it takes
+           the accent fill rather than an extra "current: X" line. -->
+      <Style x:Key="ModeSegment" TargetType="Button">
+        <Setter Property="Padding" Value="7,1" />
+        <Setter Property="Margin" Value="0,0,-1,0" />
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.ThemeBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Gray7}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.Text}" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      Padding="{TemplateBinding Padding}"
+                      SnapsToDevicePixels="True">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsActive}" Value="True">
+            <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Accent}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
+            <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.IdealForeground}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+          </DataTrigger>
+          <Trigger Property="IsEnabled" Value="False">
+            <Setter Property="Opacity" Value="0.55" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+
+      <DataTemplate x:Key="ModeSegmentTemplate" DataType="{x:Type vm:ModeOptionViewModel}">
+        <Button Content="{Binding Label}" Command="{Binding Select}" Style="{StaticResource ModeSegment}" />
+      </DataTemplate>
+
+      <ItemsPanelTemplate x:Key="HorizontalPanel">
+        <StackPanel Orientation="Horizontal" />
+      </ItemsPanelTemplate>
+
+      <!-- The channel chip of §3.4. Three palettes; a channel that was never read shows nothing at
+           all, which is the converter's job rather than a fourth palette. -->
+      <Style x:Key="ChannelChip" TargetType="Border">
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="5,1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource Channel.Locked.Background.Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Channel.Locked.Border.Brush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Channel.Locked.Foreground.Brush}" />
+      </Style>
+
+      <!-- ========================= the expanded body ========================= -->
+      <!--
+        DataType is ServiceDetailViewModel: the ContentControl that hosts this template is handed
+        PeaPanelViewModel.ExpandedDetail, so everything below binds against the detail. The one
+        value that lives on the *row* rather than the detail — HasPendingProcedure, behind the
+        "pending" marker — is reached back through the panel as ExpandedService, which by
+        definition is the row hosting this body.
+      -->
+      <DataTemplate x:Key="ServiceDetailTemplate" DataType="{x:Type vm:ServiceDetailViewModel}">
+        <Border Background="{DynamicResource MahApps.Brushes.Gray10}"
+                BorderBrush="{DynamicResource MahApps.Brushes.Accent}"
+                BorderThickness="3,0,0,0"
+                Padding="8,7,8,8">
+          <StackPanel>
+
+            <TextBlock Text="PROCEDURE" Style="{StaticResource GroupLabel}" />
+            <DockPanel LastChildFill="True" Margin="0,0,0,8">
+              <TextBlock DockPanel.Dock="Right" Text="pending" FontSize="9.5" FontWeight="SemiBold"
+                         Margin="6,0,0,0" VerticalAlignment="Center"
+                         Foreground="{DynamicResource Pending.Brush}"
+                         Visibility="{Binding DataContext.ExpandedService.HasPendingProcedure,
+                                      RelativeSource={RelativeSource AncestorType=UserControl},
+                                      Converter={StaticResource BoolToVisibility}}" />
+              <ComboBox ItemsSource="{Binding Procedures}"
+                        DisplayMemberPath="Name"
+                        SelectedItem="{Binding SelectedProcedure, Mode=TwoWay}"
+                        IsEnabled="{Binding CanWriteProcedure}"
+                        FontSize="10.5" />
+            </DockPanel>
+
+            <TextBlock Text="OPERATION MODE" Style="{StaticResource GroupLabel}" />
+            <DockPanel LastChildFill="False" Margin="0,0,0,8">
+              <!-- §3.4 unlocks only for the Operator channel; §3.3 additionally locks whenever
+                   ModeSnapshot.Active is null. Both live in IsOperationModeWritable rather than
+                   in a trigger here, because a trigger on the channel alone silently drops the
+                   second half. -->
+              <ItemsControl DockPanel.Dock="Left"
+                            IsEnabled="{Binding IsOperationModeWritable}"
+                            ItemsSource="{Binding OperationModeOptions}"
+                            ItemsPanel="{StaticResource HorizontalPanel}"
+                            ItemTemplate="{StaticResource ModeSegmentTemplate}" />
+              <Border DockPanel.Dock="Left" Margin="6,0,0,0"
+                      Visibility="{Binding OperationChannel, Converter={StaticResource ChannelAccessToVisibility}}">
+                <TextBlock Text="{Binding OperationChannel, Converter={StaticResource ChannelAccessToLabel}}"
+                           FontSize="9.5" />
+                <Border.Style>
+                  <Style TargetType="Border" BasedOn="{StaticResource ChannelChip}">
+                    <Setter Property="ToolTip" Value="The Automatic channel holds write access. A write from here would be rejected by the PEA." />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding OperationChannel}" Value="Yours">
+                        <Setter Property="Background" Value="{DynamicResource Channel.Free.Background.Brush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource Channel.Free.Border.Brush}" />
+                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Channel.Free.Foreground.Brush}" />
+                        <Setter Property="ToolTip" Value="The Operator channel holds write access. You can change this mode." />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding OperationChannel}" Value="Unknown">
+                        <Setter Property="Background" Value="{DynamicResource Error.Background.Brush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource Error.Border.Brush}" />
+                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Error.Foreground.Brush}" />
+                        <!-- §3.4: the raw hex belongs in the tooltip, not on the chip. -->
+                        <Setter Property="ToolTip" Value="{Binding OperationChannelUnknownTooltip}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Border.Style>
+              </Border>
+            </DockPanel>
+
+            <TextBlock Text="SOURCE MODE" Style="{StaticResource GroupLabel}" />
+            <DockPanel LastChildFill="False">
+              <ItemsControl DockPanel.Dock="Left"
+                            IsEnabled="{Binding IsSourceModeWritable}"
+                            ItemsSource="{Binding SourceModeOptions}"
+                            ItemsPanel="{StaticResource HorizontalPanel}"
+                            ItemTemplate="{StaticResource ModeSegmentTemplate}" />
+              <Border DockPanel.Dock="Left" Margin="6,0,0,0"
+                      Visibility="{Binding SourceChannel, Converter={StaticResource ChannelAccessToVisibility}}">
+                <TextBlock Text="{Binding SourceChannel, Converter={StaticResource ChannelAccessToLabel}}"
+                           FontSize="9.5" />
+                <Border.Style>
+                  <Style TargetType="Border" BasedOn="{StaticResource ChannelChip}">
+                    <Setter Property="ToolTip" Value="The Automatic channel holds write access. A write from here would be rejected by the PEA." />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding SourceChannel}" Value="Yours">
+                        <Setter Property="Background" Value="{DynamicResource Channel.Free.Background.Brush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource Channel.Free.Border.Brush}" />
+                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Channel.Free.Foreground.Brush}" />
+                        <Setter Property="ToolTip" Value="The Operator channel holds write access. You can change this mode." />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding SourceChannel}" Value="Unknown">
+                        <Setter Property="Background" Value="{DynamicResource Error.Background.Brush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource Error.Border.Brush}" />
+                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Error.Foreground.Brush}" />
+                        <Setter Property="ToolTip" Value="{Binding SourceChannelUnknownTooltip}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Border.Style>
+              </Border>
+            </DockPanel>
+
+            <TextBlock Text="STATE MACHINE" Style="{StaticResource GroupLabel}" Margin="0,11,0,3" />
+            <controls:StateMachineView DataContext="{Binding Machine}" />
+
+          </StackPanel>
+        </Border>
+      </DataTemplate>
+
+      <!-- ============================ the row ============================ -->
+      <DataTemplate DataType="{x:Type vm:ServiceRowViewModel}">
+        <Border BorderBrush="{DynamicResource MahApps.Brushes.Gray8}" BorderThickness="0,0,0,1">
+          <StackPanel>
+
+            <!-- Line 1 + line 2. The whole two-line block is the click target (§2.2); Background
+                 must be set (not left null) or hit-testing skips the empty areas. -->
+            <Border x:Name="RowHit" Background="Transparent" Cursor="Hand"
+                    BorderThickness="3,0,0,0" BorderBrush="Transparent"
+                    Padding="5,6,8,6"
+                    MouseLeftButtonUp="ServiceRow_Click">
+              <StackPanel x:Name="RowLines">
+
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+
+                  <!-- Hollow by default: StateCategory.Unknown is a shape difference, not just a
+                       colour one (§3.1), because a solid grey dot is indistinguishable from Idle
+                       at this size. The four solid categories are set by the triggers below:
+                       a converter could only yield a resource *key*, which Fill cannot consume,
+                       whereas the triggers keep the DynamicResource lookup intact. -->
+                  <Ellipse x:Name="Dot" Grid.Column="0" Width="9" Height="9"
+                           Margin="0,0,6,0" VerticalAlignment="Center"
+                           Fill="{x:Null}"
+                           Stroke="{DynamicResource State.Unknown.Brush}" StrokeThickness="1.2" />
+
+                  <TextBlock Grid.Column="1" Text="{Binding DisplayName}"
+                             FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+
+                  <TextBlock Grid.Column="2" Text="{Binding StateText}" FontSize="10.5"
+                             Margin="6,0,0,0" VerticalAlignment="Center"
+                             Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+
+                  <TextBlock x:Name="Caret" Grid.Column="3" Text="&#x25B8;" FontSize="9"
+                             Margin="6,0,0,0" VerticalAlignment="Center"
+                             Foreground="{DynamicResource MahApps.Brushes.Gray5}" />
+                </Grid>
+
+                <Grid Margin="15,3,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+
+                  <Border x:Name="OperBadge" Grid.Column="0" CornerRadius="2" Padding="4,0"
+                          Margin="0,0,5,0" BorderThickness="1"
+                          Background="{DynamicResource MahApps.Brushes.Gray10}"
+                          BorderBrush="{DynamicResource MahApps.Brushes.Gray8}">
+                    <TextBlock x:Name="OperBadgeText" Text="{Binding OperationBadge}" FontSize="9.5"
+                               Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+                  </Border>
+
+                  <Border Grid.Column="1" CornerRadius="2" Padding="4,0" Margin="0,0,5,0"
+                          BorderThickness="1"
+                          Background="{DynamicResource MahApps.Brushes.Gray10}"
+                          BorderBrush="{DynamicResource MahApps.Brushes.Gray8}">
+                    <TextBlock Text="{Binding SourceBadge}" FontSize="9.5"
+                               Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+                  </Border>
+
+                  <!-- §3.5: only the arrow and the requested half wear the pending palette. Two
+                       runs in one TextBlock rather than two TextBlocks, so the pair still
+                       ellipsises as a single reading. ServiceRowProjection keeps the arrow with
+                       the requested name and leaves the run empty when nothing is pending, so
+                       there is no dangling arrow to hide here. -->
+                  <TextBlock Grid.Column="2" FontSize="10" VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource MahApps.Brushes.Gray3}"><Run
+                      x:Name="ProcCurrentRun" Text="{Binding CurrentProcedureText, Mode=OneWay}" /> <Run
+                      x:Name="ProcRequestedRun" Text="{Binding RequestedProcedureText, Mode=OneWay}"
+                      FontWeight="SemiBold" Foreground="{DynamicResource Pending.Brush}" /></TextBlock>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <!-- The expanded body. Content is bound only while this row is the open one, so the
+                 collapsed rows never instantiate a second copy of the state machine — nor a second
+                 ComboBox bound two-way to the same SelectedProcedure. -->
+            <ContentControl x:Name="Body" ContentTemplate="{StaticResource ServiceDetailTemplate}">
+              <ContentControl.Style>
+                <Style TargetType="ContentControl">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                      <Setter Property="Visibility" Value="Visible" />
+                      <Setter Property="Content"
+                              Value="{Binding DataContext.ExpandedDetail,
+                                      RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </ContentControl.Style>
+            </ContentControl>
+
+          </StackPanel>
         </Border>
 
-        <Border DockPanel.Dock="Top" BorderThickness="0,1,0,1" BorderBrush="Gray" Padding="4" MaxHeight="220">
-            <ListBox
-                ItemsSource="{Binding Services}"
-                SelectedItem="{Binding SelectedService}"
-                ScrollViewer.VerticalScrollBarVisibility="Auto">
-                <ListBox.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:ServiceRowViewModel}">
-                        <StackPanel Orientation="Horizontal" Margin="2">
-                            <Ellipse Width="10" Height="10" Fill="{Binding Dot}" Margin="0,0,6,0" />
-                            <TextBlock Text="{Binding DisplayName}" Width="120" />
-                            <TextBlock Text="{Binding StateText}" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-        </Border>
+        <DataTemplate.Triggers>
+          <DataTrigger Binding="{Binding Category}" Value="Idle">
+            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource State.Idle.Brush}" />
+            <Setter TargetName="Dot" Property="StrokeThickness" Value="0" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Category}" Value="Active">
+            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource State.Active.Brush}" />
+            <Setter TargetName="Dot" Property="StrokeThickness" Value="0" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Category}" Value="PausedOrHeld">
+            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource State.PausedOrHeld.Brush}" />
+            <Setter TargetName="Dot" Property="StrokeThickness" Value="0" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Category}" Value="Error">
+            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource State.Error.Brush}" />
+            <Setter TargetName="Dot" Property="StrokeThickness" Value="0" />
+          </DataTrigger>
 
-        <Grid Margin="6" DataContext="{Binding SelectedServiceDetail}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+          <DataTrigger Binding="{Binding OperationBadgeAccented}" Value="True">
+            <Setter TargetName="OperBadge" Property="Background" Value="{DynamicResource MahApps.Brushes.Accent}" />
+            <Setter TargetName="OperBadge" Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
+            <Setter TargetName="OperBadgeText" Property="Foreground" Value="{DynamicResource MahApps.Brushes.IdealForeground}" />
+            <Setter TargetName="OperBadgeText" Property="FontWeight" Value="SemiBold" />
+          </DataTrigger>
 
-            <TextBlock Grid.Row="0" FontWeight="Bold" Margin="0,0,0,6">
-                <Run Text="{Binding DisplayName, Mode=OneWay}" />
-                <Run Text=" — " />
-                <Run Text="{Binding StateText, Mode=OneWay}" />
-            </TextBlock>
+          <!-- §3.2: staleness dims the row but never recolours the dot — a stale Active service
+               must not read as a healthy Idle one. -->
+          <DataTrigger Binding="{Binding IsStale}" Value="True">
+            <Setter TargetName="RowLines" Property="Opacity" Value="0.55" />
+          </DataTrigger>
 
-            <ItemsControl Grid.Row="1" ItemsSource="{Binding Commands}" Margin="0,0,0,4">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:ServiceCommandButtonViewModel}">
-                        <Button Content="{Binding Label}" Command="{Binding Command}"
-                                ToolTip="{Binding DisabledReasonText}" ToolTipService.ShowOnDisabled="True"
-                                Margin="0,0,4,4" Padding="6,2" />
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+          <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+            <Setter TargetName="Caret" Property="Text" Value="&#x25BE;" />
+            <Setter TargetName="RowHit" Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
+            <Setter TargetName="RowHit" Property="Background" Value="{DynamicResource MahApps.Brushes.Gray10}" />
+          </DataTrigger>
+        </DataTemplate.Triggers>
+      </DataTemplate>
+    </ResourceDictionary>
+  </aml:PluginControlBase.Resources>
 
-            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,2">
-                <TextBlock Text="Procedure:" Margin="0,0,4,0" VerticalAlignment="Center" />
-                <ComboBox ItemsSource="{Binding Procedures}" DisplayMemberPath="Name"
-                          SelectedValuePath="ProcedureId" Width="120">
-                    <ComboBox.ItemContainerStyle>
-                        <Style TargetType="ComboBoxItem">
-                            <EventSetter Event="Selected" Handler="ProcedureOption_Selected" />
-                        </Style>
-                    </ComboBox.ItemContainerStyle>
-                </ComboBox>
-            </StackPanel>
-            <TextBlock Grid.Row="3" Text="{Binding ProcedureText}" Margin="0,2" />
+  <DockPanel LastChildFill="True">
 
-            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,2">
-                <TextBlock Text="{Binding OperationModeText}" Margin="0,0,8,0" />
-                <ItemsControl ItemsSource="{Binding OperationModeOptions}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:ModeOptionViewModel}">
-                            <Button Content="{Binding Label}" Command="{Binding Select}"
-                                    FontWeight="{Binding IsActive, Converter={StaticResource BoolToBoldConverter}}"
-                                    Margin="0,0,2,0" Padding="4,1" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+    <!-- header: status dot, module name, Monitor/Control switch; then endpoint + connect -->
+    <Border DockPanel.Dock="Top" Padding="6,6" BorderThickness="0,0,0,1">
+      <Border.Style>
+        <!-- §7: the whole header takes the error palette on a fault, not just the dot. Padding and
+             thickness are unchanged, so switching states does not shift the list region. -->
+        <Style TargetType="Border">
+          <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Gray10}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Gray8}" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsFaulted}" Value="True">
+              <Setter Property="Background" Value="{DynamicResource Error.Background.Brush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource Error.Border.Brush}" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <StackPanel>
+        <DockPanel LastChildFill="False">
+          <!-- Defaults live in the Style, not as attributes: a local value outranks a style
+               trigger, so setting Fill here would freeze the dot hollow forever. -->
+          <Ellipse x:Name="ConnectionDot" Width="9" Height="9" Margin="0,0,6,0" VerticalAlignment="Center"
+                   ToolTip="{Binding StatusText}">
+            <Ellipse.Style>
+              <Style TargetType="Ellipse">
+                <Setter Property="Fill" Value="{x:Null}" />
+                <Setter Property="Stroke" Value="{DynamicResource State.Unknown.Brush}" />
+                <Setter Property="StrokeThickness" Value="1.2" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding ConnectionState}" Value="Connected">
+                    <Setter Property="Fill" Value="{DynamicResource State.Active.Brush}" />
+                    <Setter Property="StrokeThickness" Value="0" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding ConnectionState}" Value="Connecting">
+                    <Setter Property="Fill" Value="{DynamicResource State.PausedOrHeld.Brush}" />
+                    <Setter Property="StrokeThickness" Value="0" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding ConnectionState}" Value="Faulted">
+                    <Setter Property="Fill" Value="{DynamicResource State.Error.Brush}" />
+                    <Setter Property="StrokeThickness" Value="0" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Ellipse.Style>
+          </Ellipse>
+          <TextBlock Text="{Binding ModuleName}" FontWeight="SemiBold" FontSize="11"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Content="Monitor" Command="{Binding DisarmCommand}" Padding="8,2" FontSize="10.5">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsMonitoring}" Value="True">
+                      <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
+                      <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.IdealForeground}" />
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+            <Button Content="Control" Command="{Binding ArmCommand}" Padding="8,2" FontSize="10.5">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsArmed}" Value="True">
+                      <Setter Property="Background" Value="{DynamicResource Armed.Background.Brush}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource Armed.Border.Brush}" />
+                      <Setter Property="Foreground" Value="{DynamicResource Armed.Foreground.Brush}" />
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+          </StackPanel>
+        </DockPanel>
+        <DockPanel LastChildFill="True" Margin="0,4,0,0">
+          <!-- §7: an MTP declaring no OPC UA server gets no button at all, not a disabled one. -->
+          <Button DockPanel.Dock="Right" Content="{Binding ConnectionButtonText}"
+                  Command="{Binding ConnectionCommand}" Padding="8,2" FontSize="10.5"
+                  Visibility="{Binding ShowConnectionButton, Converter={StaticResource BoolToVisibility}}" />
+          <ComboBox ItemsSource="{Binding AvailableEndpoints}" SelectedItem="{Binding SelectedEndpoint}"
+                    DisplayMemberPath="Url" FontSize="10"
+                    Visibility="{Binding AvailableEndpoints.Count,
+                                 Converter={StaticResource CountGreaterThanOneToVisibility}}" />
+          <TextBlock Text="{Binding EndpointUrlText}" FontFamily="Consolas" FontSize="10"
+                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                     Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+        </DockPanel>
+      </StackPanel>
+    </Border>
 
-            <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,2">
-                <TextBlock Text="{Binding SourceModeText}" Margin="0,0,8,0" />
-                <ItemsControl ItemsSource="{Binding SourceModeOptions}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:ModeOptionViewModel}">
-                            <Button Content="{Binding Label}" Command="{Binding Select}"
-                                    FontWeight="{Binding IsActive, Converter={StaticResource BoolToBoldConverter}}"
-                                    Margin="0,0,2,0" Padding="4,1" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+    <!-- mode bar -->
+    <Border DockPanel.Dock="Top" Padding="8,3"
+            Background="{DynamicResource Armed.Background.Brush}"
+            BorderBrush="{DynamicResource Armed.Border.Brush}" BorderThickness="0,0,0,1"
+            Visibility="{Binding IsArmed, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="&#x26A0; Control armed. Commands will reach the PEA." FontSize="10.5"
+                 TextWrapping="Wrap"
+                 FontWeight="SemiBold" Foreground="{DynamicResource Armed.Foreground.Brush}" />
+    </Border>
+    <Border DockPanel.Dock="Top" Padding="8,3"
+            Background="{DynamicResource MahApps.Brushes.Gray10}"
+            BorderBrush="{DynamicResource MahApps.Brushes.Gray8}" BorderThickness="0,0,0,1"
+            Visibility="{Binding IsMonitoring, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Read-only. Switch to Control to issue commands." FontSize="10.5"
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+    </Border>
 
-            <StackPanel Grid.Row="6" Orientation="Horizontal" Margin="0,6,0,0">
-                <TextBlock Text="{Binding OperationChannelText}" Margin="0,0,12,0" />
-                <TextBlock Text="{Binding SourceChannelText}" />
-            </StackPanel>
-        </Grid>
-    </DockPanel>
+    <!-- the failure reason (§7). Collapsed unless the controller has one to report. -->
+    <Border DockPanel.Dock="Top" Padding="8,4"
+            Background="{DynamicResource Error.Background.Brush}"
+            BorderBrush="{DynamicResource Error.Border.Brush}" BorderThickness="0,0,0,1">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Setter Property="Visibility" Value="Visible" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding ErrorText}" Value="{x:Null}">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ErrorText}" Value="">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <TextBlock Text="{Binding ErrorText}" FontSize="10.5" TextWrapping="Wrap"
+                 Foreground="{DynamicResource Error.Foreground.Brush}" />
+    </Border>
+
+    <!-- footer -->
+    <Border DockPanel.Dock="Bottom" Padding="8,3"
+            BorderBrush="{DynamicResource MahApps.Brushes.Gray8}" BorderThickness="0,1,0,0">
+      <TextBlock Text="{Binding ServiceCountText}" FontSize="10"
+                 Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+    </Border>
+
+    <!-- the only scrolling region -->
+    <ScrollViewer x:Name="ServiceScroller" VerticalScrollBarVisibility="Auto">
+      <Grid>
+        <ItemsControl x:Name="ServiceList" ItemsSource="{Binding Services}" />
+
+        <!-- §7's body column: the sentence for the current controller state, plus the one
+             affordance that state offers. -->
+        <StackPanel Margin="10,14" VerticalAlignment="Top">
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Services.Count}" Value="0">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+
+          <TextBlock Text="{Binding EmptyStateText}" FontSize="10.5" TextWrapping="Wrap"
+                     Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+
+          <TextBlock Margin="0,6,0,0" FontSize="10.5" TextWrapping="Wrap"
+                     Visibility="{Binding ShowOpenMtpLink, Converter={StaticResource BoolToVisibility}}">
+            <Hyperlink Click="OpenMtpFile_Click"
+                       Foreground="{DynamicResource MahApps.Brushes.Accent}">Open MTP file…</Hyperlink>
+          </TextBlock>
+
+          <TextBlock Margin="0,6,0,0" FontSize="10.5" TextWrapping="Wrap"
+                     Visibility="{Binding ShowCertificateManagerLink, Converter={StaticResource BoolToVisibility}}">
+            <Hyperlink Click="OpenCertificateManager_Click"
+                       Foreground="{DynamicResource MahApps.Brushes.Accent}">Open the Certificate Manager…</Hyperlink>
+          </TextBlock>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </DockPanel>
 </aml:PluginViewBase>

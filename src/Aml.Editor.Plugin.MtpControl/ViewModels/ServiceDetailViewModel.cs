@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows.Media;
 using Aml.Editor.Plugin.MtpControl.Commands;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
@@ -6,10 +7,13 @@ using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 
 namespace Aml.Editor.Plugin.MtpControl.ViewModels;
 
-/// <summary>The expanded detail for the selected service: procedure, operation mode, source mode
-/// and their channel indicators (parent spec §7.1's mock). Mutable and updated in place by
+/// <summary>The expanded body of a service row (spec §2.3): procedure, both mode segmented
+/// controls with their channel chips, and the state machine. Mutable and updated in place by
 /// <see cref="UpdateSnapshot"/> — <see cref="RefId"/> is how <see cref="PeaPanelViewModel"/>
-/// decides whether to update this instance or replace it with a new one.</summary>
+/// decides whether to update this instance or replace it with a new one.
+///
+/// The six formatted strings this type used to expose are gone (spec §2.3): the string formatting
+/// *was* the presentation logic, and it now lives in the template and its converters.</summary>
 public sealed class ServiceDetailViewModel : ViewModelBase
 {
     private readonly PeaController _controller;
@@ -19,15 +23,22 @@ public sealed class ServiceDetailViewModel : ViewModelBase
     private static readonly HashSet<ServiceCommand> ConfirmBeforeCommands =
         [ServiceCommand.Stop, ServiceCommand.Abort, ServiceCommand.Hold];
 
-    private string _stateText;
-    private string _procedureText;
-    private string _operationModeText;
-    private string _sourceModeText;
-    private string _operationChannelText;
-    private string _sourceChannelText;
+    /// <summary>The current state word, kept only for the confirmation prompt's wording. Not a
+    /// bound property any more — the row already shows the state, and the state machine shows it
+    /// again in place.</summary>
+    private string _stateText = "—";
+
+    /// <summary>The reading the rest of this type answers questions about — the state machine's
+    /// per-box "why is this refused" tooltip is pulled lazily, long after
+    /// <see cref="UpdateSnapshot"/> returned, so the snapshot has to outlive the call.</summary>
+    private ServiceSnapshot _snapshot;
+
+    private ProcedureOptionViewModel? _selectedProcedure;
+    private bool _suppressProcedureWrite;
 
     public ServiceDetailViewModel(ServiceModel service, ServiceSnapshot snapshot, PeaController controller,
-        Func<ServiceCommand, string, string, bool> confirmDisruptive, Action<Exception> onError)
+        Func<ServiceCommand, string, string, bool> confirmDisruptive, Action<Exception> onError,
+        Func<string, Brush?> resolveBrush)
     {
         RefId = service.RefId;
         DisplayName = service.DisplayName;
@@ -35,18 +46,14 @@ public sealed class ServiceDetailViewModel : ViewModelBase
         _controller = controller;
         _confirmDisruptive = confirmDisruptive;
         _onError = onError;
+        _snapshot = snapshot;
 
-        _stateText = DescribeState(snapshot);
-        _procedureText = DescribeProcedure(service, snapshot);
-        _operationModeText = DescribeMode(snapshot.OperationMode, ("Off", "Off"), ("Operator", "Oper"), ("Automatic", "Auto"));
-        _sourceModeText = DescribeMode(snapshot.SourceMode, ("Int", "Int"), ("Ext", "Ext"));
-        _operationChannelText = $"channel: {snapshot.OperationMode.Channel?.DisplayName ?? "—"}";
-        _sourceChannelText = $"src: {snapshot.SourceMode.Channel?.DisplayName ?? "—"}";
+        Machine = new StateMachineViewModel(
+            ExecuteCommandAsync, onError, resolveBrush, cmd => DescribeDisabledReason(_snapshot, cmd));
 
-        BuildCommands();
         BuildProcedures();
         BuildModeOptions();
-        UpdateCommandSurface(snapshot);
+        UpdateSnapshot(snapshot);
     }
 
     public string RefId { get; }
@@ -55,43 +62,35 @@ public sealed class ServiceDetailViewModel : ViewModelBase
 
     internal ServiceModel Service { get; }
 
-    public string StateText
-    {
-        get => _stateText;
-        private set => SetField(ref _stateText, value);
-    }
+    /// <summary>The VDI 2658 machine, read-only under Monitor and the command surface under
+    /// Control (spec §4).</summary>
+    public StateMachineViewModel Machine { get; }
 
-    public string ProcedureText
-    {
-        get => _procedureText;
-        private set => SetField(ref _procedureText, value);
-    }
+    /// <summary>Who holds write access to the operation mode. Drives the chip (§3.4).</summary>
+    public ChannelAccess OperationChannel { get; private set; }
 
-    public string OperationModeText
-    {
-        get => _operationModeText;
-        private set => SetField(ref _operationModeText, value);
-    }
+    public ChannelAccess SourceChannel { get; private set; }
 
-    public string SourceModeText
-    {
-        get => _sourceModeText;
-        private set => SetField(ref _sourceModeText, value);
-    }
+    /// <summary>
+    /// Whether the operation-mode segmented control accepts a click. Two independent conditions,
+    /// and the second is easy to miss: §3.4 unlocks the control only for the Operator channel, and
+    /// §3.3 additionally locks it whenever <see cref="ModeSnapshot.Active"/> is null — the PEA has
+    /// either not reported yet or is reporting zero-or-many flags true at once. Writing a mode
+    /// from a control whose current position is unknown is exactly the guess the whole panel
+    /// refuses to make elsewhere.
+    /// </summary>
+    public bool IsOperationModeWritable { get; private set; }
 
-    public string OperationChannelText
-    {
-        get => _operationChannelText;
-        private set => SetField(ref _operationChannelText, value);
-    }
+    public bool IsSourceModeWritable { get; private set; }
 
-    public string SourceChannelText
-    {
-        get => _sourceChannelText;
-        private set => SetField(ref _sourceChannelText, value);
-    }
+    /// <summary>Tooltip for the unrecognised-channel chip only — <c>null</c> in every other case,
+    /// because the recognised chips' wording is static and lives in the template. Spec §3.4 wants
+    /// the raw value recoverable for diagnosis without putting a hex code on the operator's
+    /// surface, and <see cref="ChannelInfo.DisplayName"/> already formats it as
+    /// <c>Unknown (0x07)</c>.</summary>
+    public string? OperationChannelUnknownTooltip { get; private set; }
 
-    public ObservableCollection<ServiceCommandButtonViewModel> Commands { get; } = [];
+    public string? SourceChannelUnknownTooltip { get; private set; }
 
     public ObservableCollection<ProcedureOptionViewModel> Procedures { get; } = [];
 
@@ -99,33 +98,86 @@ public sealed class ServiceDetailViewModel : ViewModelBase
 
     public ObservableCollection<ModeOptionViewModel> SourceModeOptions { get; } = [];
 
-    public void UpdateSnapshot(ServiceSnapshot snapshot)
+    /// <summary>Two-way bound to the procedure dropdown. The setter issues the write, so
+    /// <see cref="UpdateSnapshot"/> must suppress it — otherwise every poll tick reporting the
+    /// current procedure would echo straight back to the PEA as a command.</summary>
+    public ProcedureOptionViewModel? SelectedProcedure
     {
-        StateText = DescribeState(snapshot);
-        ProcedureText = DescribeProcedure(Service, snapshot);
-        OperationModeText = DescribeMode(snapshot.OperationMode, ("Off", "Off"), ("Operator", "Oper"), ("Automatic", "Auto"));
-        SourceModeText = DescribeMode(snapshot.SourceMode, ("Int", "Int"), ("Ext", "Ext"));
-        OperationChannelText = $"channel: {snapshot.OperationMode.Channel?.DisplayName ?? "—"}";
-        SourceChannelText = $"src: {snapshot.SourceMode.Channel?.DisplayName ?? "—"}";
-        UpdateCommandSurface(snapshot);
-    }
-
-    private void BuildCommands()
-    {
-        foreach (var cmd in ServiceCommands.OperatorWritable)
+        get => _selectedProcedure;
+        set
         {
-            var command = cmd;
-            var button = new ServiceCommandButtonViewModel(command.ToString(), command, new AsyncRelayCommand(
-                () => ExecuteCommandAsync(command),
-                () => _controller.CanIssueCommand(RefId, command),
-                _onError));
-            Commands.Add(button);
+            if (!SetField(ref _selectedProcedure, value)) return;
+            if (_suppressProcedureWrite || value is null) return;
+            // The CanExecute gate is not decoration: WPF can move SelectedItem for reasons that
+            // are not a user's choice, and PeaController would throw straight back out of a
+            // property setter with no caller able to catch it.
+            if (value.Select.CanExecute(null)) value.Select.Execute(null);
         }
     }
 
+    public bool CanWriteProcedure => _controller.CanWriteProcedure(RefId);
+
+    public void UpdateSnapshot(ServiceSnapshot snapshot)
+    {
+        _snapshot = snapshot;
+        _stateText = snapshot.State?.DisplayName ?? "—";
+
+        OperationChannel = ServiceRowProjection.AccessOf(snapshot.OperationMode.Channel);
+        SourceChannel = ServiceRowProjection.AccessOf(snapshot.SourceMode.Channel);
+        IsOperationModeWritable =
+            OperationChannel == ChannelAccess.Yours && snapshot.OperationMode.Active is not null;
+        IsSourceModeWritable =
+            SourceChannel == ChannelAccess.Yours && snapshot.SourceMode.Active is not null;
+        OperationChannelUnknownTooltip = UnknownChannelTooltip(snapshot.OperationMode.Channel);
+        SourceChannelUnknownTooltip = UnknownChannelTooltip(snapshot.SourceMode.Channel);
+        OnPropertyChanged(nameof(OperationChannel));
+        OnPropertyChanged(nameof(SourceChannel));
+        OnPropertyChanged(nameof(IsOperationModeWritable));
+        OnPropertyChanged(nameof(IsSourceModeWritable));
+        OnPropertyChanged(nameof(OperationChannelUnknownTooltip));
+        OnPropertyChanged(nameof(SourceChannelUnknownTooltip));
+
+        Machine.Update(
+            snapshot.State?.Value,
+            snapshot.State?.Category ?? StateCategory.Unknown,
+            armed: _controller.Armed == ArmedState.Control,
+            stale: snapshot.IsStale,
+            permissions: snapshot.CommandEn,
+            operationMode: snapshot.OperationMode.Active);
+
+        UpdateCommandSurface(snapshot);
+
+        // try/finally, not a bare pair of assignments: the setter raises PropertyChanged, and one
+        // throwing handler anywhere in that fan-out would latch the flag on for good, silently
+        // turning the dropdown read-only for the rest of the session.
+        _suppressProcedureWrite = true;
+        try
+        {
+            SelectedProcedure = Procedures.FirstOrDefault(
+                p => p.ProcedureId == snapshot.Procedure.CurrentId);
+        }
+        finally
+        {
+            _suppressProcedureWrite = false;
+        }
+
+        OnPropertyChanged(nameof(CanWriteProcedure));
+    }
+
+    /// <summary>Carries <see cref="ChannelInfo.DisplayName"/>'s <c>Unknown (0xNN)</c> through to
+    /// the chip, so the raw reading stays recoverable for diagnosis (§3.4).</summary>
+    private static string? UnknownChannelTooltip(ChannelInfo? channel) =>
+        channel is { IsRecognised: false } unrecognised
+            ? $"Unrecognised channel value 0x{unrecognised.Value:X}. " +
+              "The mapping is never guessed, so the control stays locked."
+            : null;
+
+    /// <summary>Every command path — a state-machine box under Control (spec §4.5) — funnels
+    /// through here, so the disruptive-command confirmation cannot be bypassed by adding another
+    /// caller.</summary>
     private async Task ExecuteCommandAsync(ServiceCommand command)
     {
-        if (ConfirmBeforeCommands.Contains(command) && !_confirmDisruptive(command, StateText, DisplayName))
+        if (ConfirmBeforeCommands.Contains(command) && !_confirmDisruptive(command, _stateText, DisplayName))
             return;
 
         await _controller.WriteCommandAsync(RefId, command, CancellationToken.None);
@@ -149,29 +201,23 @@ public sealed class ServiceDetailViewModel : ViewModelBase
         OperationModeOptions.Add(new ModeOptionViewModel("Off", new AsyncRelayCommand(
             () => _controller.WriteOperationModeAsync(RefId, OperationModeTarget.Off, CancellationToken.None),
             () => _controller.CanWriteMode(RefId), _onError)));
-        OperationModeOptions.Add(new ModeOptionViewModel("Oper", new AsyncRelayCommand(
+        OperationModeOptions.Add(new ModeOptionViewModel("Operator", new AsyncRelayCommand(
             () => _controller.WriteOperationModeAsync(RefId, OperationModeTarget.Operator, CancellationToken.None),
             () => _controller.CanWriteMode(RefId), _onError)));
         OperationModeOptions.Add(new ModeOptionViewModel("Auto", new AsyncRelayCommand(
             () => _controller.WriteOperationModeAsync(RefId, OperationModeTarget.Automatic, CancellationToken.None),
             () => _controller.CanWriteMode(RefId), _onError)));
 
-        SourceModeOptions.Add(new ModeOptionViewModel("Int", new AsyncRelayCommand(
+        SourceModeOptions.Add(new ModeOptionViewModel("Internal", new AsyncRelayCommand(
             () => _controller.WriteSourceModeAsync(RefId, SourceModeTarget.Internal, CancellationToken.None),
             () => _controller.CanWriteMode(RefId), _onError)));
-        SourceModeOptions.Add(new ModeOptionViewModel("Ext", new AsyncRelayCommand(
+        SourceModeOptions.Add(new ModeOptionViewModel("External", new AsyncRelayCommand(
             () => _controller.WriteSourceModeAsync(RefId, SourceModeTarget.External, CancellationToken.None),
             () => _controller.CanWriteMode(RefId), _onError)));
     }
 
     private void UpdateCommandSurface(ServiceSnapshot snapshot)
     {
-        foreach (var button in Commands)
-        {
-            button.DisabledReasonText = DescribeDisabledReason(snapshot, button.ServiceCommand);
-            button.Command.RaiseCanExecuteChanged();
-        }
-
         foreach (var option in Procedures) option.Select.RaiseCanExecuteChanged();
 
         OperationModeOptions[0].IsActive = snapshot.OperationMode.Active == "Off";
@@ -182,35 +228,25 @@ public sealed class ServiceDetailViewModel : ViewModelBase
         foreach (var option in OperationModeOptions.Concat(SourceModeOptions)) option.Select.RaiseCanExecuteChanged();
     }
 
+    /// <summary>The state machine's per-box refusal tooltip (spec §4.5) — the reason a command is
+    /// refused is the same whether it was a button in the old row or a box in the machine, and it
+    /// distinguishes the three causes an operator can actually act on.</summary>
     private string? DescribeDisabledReason(ServiceSnapshot snapshot, ServiceCommand command)
     {
         if (_controller.Armed != ArmedState.Control)
             return "Panel is in Monitor mode — switch to Control to issue commands.";
         if (snapshot.CommandEn is not { } permissions || !permissions.Permits(command))
             return "The PEA does not permit this right now.";
-        if (snapshot.OperationMode.Active != "Operator")
-            return "The PEA is in Automatic mode — switch to Operator.";
+        // Reachable since the projection started refusing on operation mode too: a permissive
+        // CommandEn under Automatic used to render a live, clickable box that WriteCommandAsync
+        // then threw on. The wording names the mode actually read rather than assuming Automatic —
+        // Off and "no reading yet" both land here and are not the same problem.
+        if (snapshot.OperationMode.Active != StateMachineProjection.OperatorMode)
+            return snapshot.OperationMode.Active is { } mode
+                ? $"The PEA is in {mode} mode — switch to Operator."
+                : "The PEA's operation mode is unknown — switch to Operator.";
         if (!_controller.CanIssueCommand(RefId, command))
             return "The connection is stale or lost.";
         return null;
     }
-
-    private static string DescribeState(ServiceSnapshot snapshot) => snapshot.State?.DisplayName ?? "—";
-
-    private static string DescribeProcedure(ServiceModel service, ServiceSnapshot snapshot)
-    {
-        var procedureName = snapshot.Procedure.CurrentId is { } currentId
-            ? service.Procedures.FirstOrDefault(p => p.ProcedureId == currentId)?.Name
-            : null;
-        return $"cur {AsText(snapshot.Procedure.CurrentId)} / req {AsText(snapshot.Procedure.RequestedId)}"
-            + (procedureName is null ? string.Empty : $"   {procedureName}");
-    }
-
-    private static string AsText(int? value) => value?.ToString() ?? "—";
-
-    /// <summary><paramref name="options"/> pairs the underlying value name (matched against
-    /// <see cref="ModeSnapshot.Active"/>) with its display label, since the mock abbreviates
-    /// "Operator"/"Automatic" to "Oper"/"Auto".</summary>
-    private static string DescribeMode(ModeSnapshot mode, params (string Value, string Label)[] options) =>
-        string.Join(" | ", options.Select(o => o.Value == mode.Active ? $"({o.Label})" : o.Label));
 }

@@ -19,4 +19,9 @@ public partial class SettingsWindow : MetroWindow
         if (DataContext is SettingsWindowViewModel viewModel && sender is System.Windows.Controls.PasswordBox box)
             viewModel.IdentityPassword = box.Password;
     }
+
+    /// <summary>Opens straight onto the Certificates tab. Used by the panel's Faulted-state
+    /// Certificate Manager link (panel redesign spec §7), where the whole point of opening
+    /// Settings is to trust or remove a certificate.</summary>
+    public void SelectCertificatesTab() => CertificatesTabItem.IsSelected = true;
 }

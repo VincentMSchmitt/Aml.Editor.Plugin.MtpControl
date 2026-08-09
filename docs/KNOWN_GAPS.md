@@ -85,20 +85,6 @@ just deprioritized.
 - **`UpdateServiceRows`'s row lookup is O(n·m)** (a `FirstOrDefault` scan per service, per refresh
   tick). Fine at MTP-scale service counts; a `Dictionary<string, ServiceRowViewModel>` would scale
   better if that changes. `PeaPanelViewModel.cs`.
-- **`SelectedService` isn't cleared when its underlying service disappears from the model** — only
-  `SelectedServiceDetail` is nulled. Pre-dates the phase-5 selection-loss fix; not a regression from
-  it. `PeaPanelViewModel.cs`.
-- **`AvailableEndpoints` still clears-and-rebuilds every refresh tick** — the same bug class the
-  phase-5 selection-loss fix addressed for `Services`/`SelectedServiceDetail`, one binding over. On
-  a multi-endpoint MTP, this can null `SelectedEndpoint` once connected. `PeaPanelViewModel.cs`.
-- **The procedure dropdown is half-wired.** `SelectedValuePath="ProcedureId"` is set but nothing
-  binds `SelectedValue`/`SelectedItem`, so the dropdown never visually reflects the active procedure
-  and always renders blank; it also has no `IsEnabled` binding, so it's clickable while disarmed
-  (the click silently no-ops via `CanExecute`, but the ComboBox still visually adopts the
-  selection). `PluginView.xaml`, the procedure `ComboBox`.
-- **`ComboBoxItem.Selected` `EventSetter` triggers the procedure write**, which is a bit fragile
-  against WPF virtualization/container-recycling noise compared to a dedicated selection-changed
-  binding. Low risk, no `SelectedItem` binding to cause a spurious initial fire. `PluginView.xaml`.
 - **`RelayCommand` has no `onError` channel**, unlike `AsyncRelayCommand`. `ArmCommand` wraps
   `PeaController.Arm()`, which throws `InvalidOperationException` if not connected — practically
   unreachable today since `canExecute` already requires `Connected`, but inconsistent with the
@@ -115,8 +101,12 @@ just deprioritized.
   `ConnectCommand`/`DisconnectCommand` pattern (`{ get; }`, no null-forgiving operator) would have
   worked identically for the same single-constructor-assignment shape. Cosmetic only.
   `PeaPanelViewModel.cs`.
-- **`PluginView.xaml` declares one unused `RowDefinition`** in the service-detail grid (8 declared,
-  7 used). Harmless — `Auto` with no content contributes zero height.
+- **The state machine's layer memberships were measured from Blatt 4 figure 3, not read from its
+  prose.** `ServiceStateMachine`'s scope table decides which commands the panel offers. The figure
+  was extracted and its layer boundaries sampled pixel-wise, which is sound, but a claim like
+  "`Complete` is issuable from `RESUMING`" deserves one confirmation pass against the normative
+  text. Fail-safe in the meantime: scope and the live `CommandEn` mask must both permit a command,
+  so a wrong entry can only hide one the PEA would have accepted.
 
 ## Unverified
 

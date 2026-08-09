@@ -1,0 +1,101 @@
+<UserControl x:Class="Aml.Editor.Plugin.MtpControl.Controls.StateMachineView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Aml.Editor.Plugin.MtpControl.ViewModels">
+
+  <!-- Viewbox is required, not cosmetic: at the ~290px default dock the labels sit at 7.5px,
+       which is the arithmetic ceiling for COMPLETING in a 50px box. Widening the dock scales
+       the whole machine up. -->
+  <Viewbox Stretch="Uniform" HorizontalAlignment="Left">
+    <Canvas Width="290" Height="178">
+
+      <!-- One stroke colour and weight throughout; dashed vs solid is the only variable.
+           MahApps.Brushes.Gray2 (#7F7F7F in both themes) via DynamicResource, not a literal:
+           spec §9 forbids literal neutrals, and the #565656 that used to be here was a
+           StaticResource that ignored theme changes and measured 2.09 on the dark #252525
+           background — under the 3.0 graphics floor for the arrows the diagram is built from.
+           Gray2 measures 4.00 light / 3.83 dark. -->
+      <!-- commands and single-source transitions -->
+      <Path Stroke="{DynamicResource MahApps.Brushes.Gray2}" StrokeThickness="0.9"
+            Data="M50,47 L58,47 M120,43 L112,43 M120,12 L112,12 M120,82 L112,82
+                  M140,37 L140,29.5 L195,29.5 L195,24
+                  M215,26 L215,35  M205,62 L205,70  M205,97 L205,105  M205,132 L205,140
+                  M265,57 L265,170 L25,170 L25,94
+                  M120,117 L25,117  M120,152 L25,152" />
+
+      <!-- automatic (SC) transitions -->
+      <Path Stroke="{DynamicResource MahApps.Brushes.Gray2}" StrokeThickness="0.9" StrokeDashArray="3 2.4"
+            Data="M110,51 L118,51  M170,47 L178,47  M230,47 L238,47
+                  M180,12 L172,12  M180,82 L172,82  M180,117 L172,117  M180,152 L172,152
+                  M25,72 L25,59
+                  M85,22 L85,29.5 L130,29.5 L130,35
+                  M85,72 L85,64.5 L130,64.5 L130,59" />
+
+      <!-- the 16 boxes -->
+      <ItemsControl ItemsSource="{Binding Boxes}" Canvas.Left="0" Canvas.Top="0">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><Canvas Width="290" Height="178" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemContainerStyle>
+          <Style TargetType="ContentPresenter">
+            <Setter Property="Canvas.Left" Value="{Binding X}" />
+            <Setter Property="Canvas.Top" Value="{Binding Y}" />
+          </Style>
+        </ItemsControl.ItemContainerStyle>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="{x:Type vm:StateBoxViewModel}">
+            <Button Width="50" Height="20"
+                    Command="{Binding Invoke}"
+                    ToolTip="{Binding ToolTip}" ToolTipService.ShowOnDisabled="True"
+                    Focusable="{Binding IsClickable}">
+              <Button.Template>
+                <ControlTemplate TargetType="Button">
+                  <!-- Border has no StrokeDashArray, so the box shell is a Rectangle instead: it
+                       carries Fill/Stroke/StrokeThickness like a Border would, and additionally
+                       lets a DataTrigger dash the outline for transient states without a second
+                       element underneath. Solid by default (StrokeDashArray unset); dashed only
+                       when IsTransient is true. -->
+                  <Grid x:Name="Shell">
+                    <Rectangle x:Name="ShellRect" RadiusX="2" RadiusY="2"
+                               Fill="{Binding Fill}"
+                               Stroke="{Binding Stroke}"
+                               StrokeThickness="{Binding StrokeThickness}" />
+                    <TextBlock Text="{Binding Label}" FontSize="7.5"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{Binding TextBrush}"
+                               FontWeight="{Binding FontWeight}" />
+                  </Grid>
+                  <ControlTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsTransient}" Value="True">
+                      <Setter TargetName="ShellRect" Property="StrokeDashArray" Value="3 2" />
+                    </DataTrigger>
+                    <!-- The resting state an enabled command settles into (spec §4.5): a finer,
+                         tighter dash than the transient "3 2", so the two dashed idioms do not
+                         read as the same thing. The two can never collide — every command targets
+                         a transient state, so a resting state is never transient — but this
+                         trigger is declared second regardless, and would win if that changed.
+                         Stroke and text colour come from the view model, which already switches
+                         on this flag; only the dash pattern has no brush to carry it. -->
+                    <DataTrigger Binding="{Binding IsRestingDestination}" Value="True">
+                      <Setter TargetName="ShellRect" Property="StrokeDashArray" Value="1.5 1.8" />
+                    </DataTrigger>
+                    <!-- Gated on IsEnabled: WPF hit-tests disabled elements, so a bare
+                         IsMouseOver trigger lit all 16 boxes under the cursor in Monitor mode.
+                         §4.4 — "Nothing is clickable and nothing carries an affordance." -->
+                    <MultiTrigger>
+                      <MultiTrigger.Conditions>
+                        <Condition Property="IsMouseOver" Value="True" />
+                        <Condition Property="IsEnabled" Value="True" />
+                      </MultiTrigger.Conditions>
+                      <Setter TargetName="Shell" Property="Opacity" Value="0.85" />
+                    </MultiTrigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Button.Template>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Canvas>
+  </Viewbox>
+</UserControl>

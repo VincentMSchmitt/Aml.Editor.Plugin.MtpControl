@@ -239,3 +239,85 @@ deferral. `.pfx`-based certificate identity also has no password-entry UI (see `
 that path cannot be exercised end-to-end either. Everything else phase 7 built — the Behaviour,
 Connection, Security, Identity, Certificates, Subscriptions and Retry & reconnect tabs, and the
 username/password round-trip through Windows Credential Manager — is covered above.
+
+## Panel UI redesign (spec 2026-08-07)
+
+Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
+phases 3-8's checks) — Bohrmodul's five services comfortably clear the "at least two services"
+this section's multi-row and single-expand checks need.
+
+1. Confirm each collapsed row shows its dot, name, state text, both mode badges (operation and
+   source) and the current procedure — all without expanding it.
+2. Click a service to expand it. Click a second service and confirm the first collapses — only one
+   detail body exists at a time (single-expand).
+3. Click the open service again and confirm it collapses and the list does **not** scroll.
+4. Expand a service that already fits in the visible list: nothing scrolls. Expand one that does
+   not fit: confirm its row moves flush to the top of the list.
+5. **Leave a service expanded and watch it across several poll ticks — the viewport must not
+   move.** This is the failure mode the `ExpandRequested`/`ExpandIntoViewBehavior` seam exists to
+   prevent: scrolling only fires on the click itself, never as a side effect of a live-data
+   refresh.
+6. Disconnect while a service is expanded. Confirm the expansion clears rather than stranding a
+   detail view bound to a service snapshot that no longer exists.
+7. In Monitor mode, confirm every box in the state machine shows a state name and none of the 16
+   boxes are clickable.
+8. Switch to Control and confirm the boxes reachable from the current state become command words
+   (e.g. Start, Stop) at the same box size as the state-name boxes, while the unreachable ones stay
+   plain state names — thinner grey outline, normal (non-bold) weight, and a *muted* grey label
+   rather than Monitor's full-strength one — with no box dimming or shrinking. Switch back to
+   Monitor and confirm the state names return to full strength: Monitor is not a faded Control.
+9. Issue one command and watch the active highlight move through the transient state to its
+   resting state (e.g. Start moves through Starting and settles on Execute).
+10. **Resting-destination markers.** With a service in Execute and the panel in Control,
+    confirm the `HELD`, `PAUSED`, `STOPPED` and `ABORTED` boxes carry a *fine* dotted outline in a
+    cyan tint — visibly different from the coarser dash the transient states use and from the plain
+    outline on the unreachable boxes. Each one is where an enabled command settles: Hold → HELD,
+    Pause → PAUSED, Stop → STOPPED, Abort → ABORTED. Then find a command the PEA refuses and
+    confirm *its* resting box loses the dotted outline — the marker follows what is actually
+    clickable, not what is in scope. Nothing automated can catch its absence: Core computes and
+    tests `IsRestingDestination`, but whether the `DataTrigger` in `StateMachineView.xaml` ever
+    reads it is only visible on screen.
+11. Find a service the PEA currently refuses a command on (cross-check `CommandEn`) and confirm
+    that command's box is greyed but its word stays readable, with a tooltip explaining why. Then
+    put a service into **Automatic** operation mode while the panel is armed and its `CommandEn`
+    still permits something: every in-scope box must render as a refused command — word legible,
+    not clickable, no dotted resting markers — and its tooltip must read "The PEA is in Automatic
+    mode — switch to Operator." Before this was gated, such a box rendered live and clickable, and
+    confirming the disruptive-command dialog produced a `CommandNotPermittedException` banner
+    instead of a command.
+12. With a service in Idle, confirm the Starting box reads "Start"; move it to Execute and confirm
+    the same box now reads "Restart" — Start and Restart share one target state.
+13. Arm the panel, then let a service go stale (pull the network). Confirm its state machine
+    reverts to the Monitor (names-only, nothing clickable) rendering even though the panel is
+    still armed — a stale reading must not offer a command the controller will refuse anyway.
+14. At the default dock width, confirm the state names in the machine are readable. **If they are
+    not, say so** — 7.5px is the arithmetic ceiling for fitting "COMPLETING" in the 50×20 box at
+    that width, and the layout would need revisiting.
+15. Widen the dock and confirm the whole machine scales up uniformly (it sits in a `Viewbox`).
+16. Switch the editor between light and dark theme with the panel open. Confirm dots, mode
+    badges, channel chips, the "CONTROL ARMED" bar and the state machine all follow, with no
+    stale light-theme colours left behind.
+17. **Two-tone pending procedure text.** Change a service's requested procedure so it differs from
+    the current one. Confirm the collapsed row's procedure line reads `Current → Requested` with
+    only the arrow and the requested name in the pending colour — the current name stays the
+    ordinary grey. This is easy to regress into colouring the whole string as one run instead of
+    two, and nothing automated guards the XAML side of it (the text split itself is unit-tested in
+    Core, but which half gets the pending brush is a `PluginView.xaml` `DataTemplate` detail).
+18. **Certificate manager link — known gap.** Drive the connection to Faulted with an untrusted
+    server certificate (reject the trust prompt, or point at a server whose cert triggers
+    `BadCertificateUntrusted`). Confirm the "Open the Certificate Manager…" link appears below the
+    error text and opens Settings with the Certificates tab already selected. Then, if you can
+    reproduce a `BadSecurityChecksFailed` failure instead (e.g. a security-policy mismatch that
+    fails the handshake before a certificate is even evaluated), confirm the link does **not**
+    appear. `ShowCertificateManagerLink` decides this purely by checking whether the flattened
+    error message contains the substring "certificate" — `BadCertificateUntrusted`'s message text
+    does, `BadSecurityChecksFailed`'s does not, so a real operator hitting that second fault gets
+    no way in even though this section otherwise reads as "certificate failures have a fix."
+    Recorded here as an accepted gap, not a bug to file — but worth confirming it's still true.
+19. **Blocking — channel mapping.** Verify `0 = Operator, 1 = Automatic` against the vendor HMI;
+    `ChannelInfo.cs` still records this mapping as provisional and never verified. This redesign
+    raised the stakes on getting it wrong: the channel now decides whether the operation/source
+    mode segments are enabled at all (`IsOperationModeWritable`/`IsSourceModeWritable`), not just
+    which chip label is shown, so an inverted mapping would lock the operator out of modes they
+    actually own. If it disagrees, correct `ChannelInfo.From` and its tests, and delete this
+    caveat (and phase 4's item 6 above, which is the same open question).

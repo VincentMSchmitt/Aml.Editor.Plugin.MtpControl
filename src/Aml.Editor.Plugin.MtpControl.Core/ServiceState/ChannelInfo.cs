@@ -10,12 +10,12 @@ namespace Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 /// manual testing (docs/MANUAL_TEST.md) and correct this mapping if it disagrees. An unrecognised
 /// value is never guessed, matching <see cref="ServiceStateInfo"/>'s rule.
 /// </summary>
-public readonly record struct ChannelInfo(uint Value, string DisplayName)
+public readonly record struct ChannelInfo(uint Value, string DisplayName, bool IsRecognised)
 {
     public static ChannelInfo From(uint raw) => raw switch
     {
-        0 => new ChannelInfo(raw, "Operator"),
-        1 => new ChannelInfo(raw, "Automatic"),
-        _ => new ChannelInfo(raw, $"Unknown (0x{raw:X})")
+        0 => new ChannelInfo(raw, "Operator", IsRecognised: true),
+        1 => new ChannelInfo(raw, "Automatic", IsRecognised: true),
+        _ => new ChannelInfo(raw, $"Unknown (0x{raw:X})", IsRecognised: false)
     };
 }

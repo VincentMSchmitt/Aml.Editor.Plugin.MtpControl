@@ -6,7 +6,8 @@
     xmlns:conv="clr-namespace:Aml.Editor.Plugin.MtpControl.Converters"
     xmlns:vm="clr-namespace:Aml.Editor.Plugin.MtpControl.ViewModels"
     Title="MTP Control Settings"
-    Width="560" Height="480" MinWidth="480" MinHeight="360"
+    Width="600" MinWidth="560"  
+    Height="650" MinHeight="650"
     WindowStartupLocation="CenterOwner"
     TitleCharacterCasing="Normal">
 
@@ -23,8 +24,9 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TabControl Grid.Row="0">
-            <TabItem Header="Connection">
+        <TabControl Grid.Row="0" Style="{DynamicResource MahApps.Styles.TabControl}"
+                    mah:TabControlHelper.Underlined="SelectedTabItem">
+            <TabItem Header="Connection" mah:HeaderedControlHelper.HeaderFontSize="{DynamicResource MahApps.Font.Size.Content}">
                 <StackPanel Margin="8">
                     <TextBlock Text="Endpoint URL" FontWeight="Bold" Margin="0,4,0,2" />
                     <DockPanel Margin="0,0,0,4">
@@ -46,7 +48,7 @@
                             Visibility="{Binding ShowRepack, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </StackPanel>
             </TabItem>
-            <TabItem Header="Security">
+            <TabItem Header="Security" mah:HeaderedControlHelper.HeaderFontSize="{DynamicResource MahApps.Font.Size.Content}">
                 <StackPanel Margin="8">
                     <TextBlock Text="Message security mode" FontWeight="Bold" Margin="0,4,0,2" />
                     <ComboBox ItemsSource="{Binding AvailableSecurityModes}" SelectedItem="{Binding SecurityMode}"
@@ -60,7 +62,7 @@
                     </DockPanel>
                 </StackPanel>
             </TabItem>
-            <TabItem Header="Identity">
+            <TabItem Header="Identity" mah:HeaderedControlHelper.HeaderFontSize="{DynamicResource MahApps.Font.Size.Content}">
                 <StackPanel Margin="8">
                     <RadioButton Content="Anonymous" GroupName="Identity" Margin="0,4"
                                  IsChecked="{Binding Identity, Converter={StaticResource IdentityKindToBoolConverter}, ConverterParameter=Anonymous}" />
@@ -84,7 +86,7 @@
                     </StackPanel>
                 </StackPanel>
             </TabItem>
-            <TabItem Header="Certificates">
+            <TabItem x:Name="CertificatesTabItem" Header="Certificates" mah:HeaderedControlHelper.HeaderFontSize="{DynamicResource MahApps.Font.Size.Content}">
                 <Grid Margin="8" DataContext="{Binding CertificatesTab}">
                     <Grid.Resources>
                         <Style x:Key="NotCurrentlyValidWarning" TargetType="TextBlock">
@@ -187,7 +189,7 @@
                     </ListBox>
                 </Grid>
             </TabItem>
-            <TabItem Header="Subscriptions">
+            <TabItem Header="Subscriptions" mah:HeaderedControlHelper.HeaderFontSize="{DynamicResource MahApps.Font.Size.Content}">
                 <StackPanel Margin="8">
                     <TextBlock Text="Publishing interval (ms)" FontWeight="Bold" Margin="0,4,0,2" />
                     <TextBox Text="{Binding PublishingIntervalMs, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" />
@@ -202,7 +204,7 @@
                     <TextBox Text="{Binding LifetimeCount, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" />
                 </StackPanel>
             </TabItem>
-            <TabItem Header="Retry &amp; reconnect">
+            <TabItem Header="Retry &amp; Reconnect" mah:HeaderedControlHelper.HeaderFontSize="{DynamicResource MahApps.Font.Size.Content}">
                 <StackPanel Margin="8">
                     <TextBlock Text="Initial connect" FontWeight="Bold" FontSize="13" Margin="0,4,0,4" />
                     <TextBlock Text="Attempts" Margin="0,2,0,2" />
@@ -221,7 +223,7 @@
                     <TextBox Text="{Binding ReconnectPeriodSeconds, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left" />
                 </StackPanel>
             </TabItem>
-            <TabItem Header="Behaviour">
+            <TabItem Header="Behaviour" mah:HeaderedControlHelper.HeaderFontSize="{DynamicResource MahApps.Font.Size.Content}">
                 <StackPanel Margin="8">
                     <CheckBox Content="Start in Monitor mode" IsChecked="{Binding StartInMonitorMode}" Margin="0,4" />
                     <CheckBox Content="Confirm before disruptive commands (Stop/Abort/Hold)"

@@ -27,4 +27,16 @@ public class ChannelInfoTests
         Assert.Equal("Unknown (0x7)", info.DisplayName);
         Assert.Equal(7u, info.Value);
     }
+
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(1u)]
+    public void Recognised_values_say_so(uint raw) =>
+        Assert.True(ChannelInfo.From(raw).IsRecognised);
+
+    [Theory]
+    [InlineData(2u)]
+    [InlineData(0xFFu)]
+    public void Unrecognised_values_say_so_without_the_caller_parsing_DisplayName(uint raw) =>
+        Assert.False(ChannelInfo.From(raw).IsRecognised);
 }

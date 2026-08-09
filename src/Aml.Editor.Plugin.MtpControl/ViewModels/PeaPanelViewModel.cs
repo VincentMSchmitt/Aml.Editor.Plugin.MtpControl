@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Aml.Editor.Plugin.MtpControl.Commands;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
@@ -23,11 +24,18 @@ public sealed class PeaPanelViewModel : ViewModelBase
 {
     private readonly Dispatcher _dispatcher;
     private readonly PeaController _controller;
+
+    /// <summary>Resolves a semantic brush key against the panel's own resource scope. Handed down
+    /// to every <see cref="StateBoxViewModel"/>, which cannot use
+    /// <c>Application.Current.TryFindResource</c> — <see cref="Theming.StatusBrushes"/> lives in
+    /// <c>PluginView.Resources</c> and the application cannot see it.</summary>
+    private readonly Func<string, Brush?> _resolveBrush;
+
     private string _statusText = "No document loaded.";
     private string? _errorText;
     private EndpointCandidate? _selectedEndpoint;
-    private ServiceRowViewModel? _selectedService;
-    private ServiceDetailViewModel? _selectedServiceDetail;
+    private ServiceRowViewModel? _expandedService;
+    private ServiceDetailViewModel? _expandedDetail;
     private readonly IPluginSettingsStore<PluginSettings> _settingsStore;
 
     private string _sessionName = "Aml.Editor.Plugin.MtpControl";
@@ -36,9 +44,17 @@ public sealed class PeaPanelViewModel : ViewModelBase
     private string? _endpointUrlOverride;
     private string? _lastSavedManifestPath;
 
-    public PeaPanelViewModel(Dispatcher dispatcher)
+    /// <summary>The controller state as of the previous <see cref="UpdateServiceRows"/> call, kept
+    /// only to detect the Connected → not-Connected edge (see its use there). Null before the
+    /// first <see cref="Refresh"/>, which never reads as "was Connected."</summary>
+    private PeaControllerState? _previousConnectionState;
+
+    /// <param name="resolveBrush">Looks a resource key up in the owning view's scope. Optional
+    /// only so the type stays constructible in isolation; the panel always supplies it.</param>
+    public PeaPanelViewModel(Dispatcher dispatcher, Func<string, Brush?>? resolveBrush = null)
     {
         _dispatcher = dispatcher;
+        _resolveBrush = resolveBrush ?? (key => Application.Current?.TryFindResource(key) as Brush);
 
         var settingsPath = SettingsPath.InRoamingAppData("Aml.Editor.Plugin.MtpControl");
         _settingsStore = new JsonSettingsStore<PluginSettings>(settingsPath);
@@ -48,9 +64,8 @@ public sealed class PeaPanelViewModel : ViewModelBase
             credentialStoreFactory: url => new WindowsCredentialManagerStore(CredentialTarget.For(url)));
         _controller.Changed += (_, _) => _dispatcher.Invoke(Refresh);
 
-        ConnectCommand = new AsyncRelayCommand(ConnectAsync, () => CanConnect, ex => ErrorText = ex.Message);
-        DisconnectCommand = new AsyncRelayCommand(
-            () => _controller.DisconnectAsync(CancellationToken.None), () => CanDisconnect, ex => ErrorText = ex.Message);
+        ConnectionCommand = new AsyncRelayCommand(
+            RunConnectionActionAsync, () => CanRunConnectionAction, ex => ErrorText = ex.Message);
         ArmCommand = new RelayCommand(_controller.Arm, () => _controller.State == PeaControllerState.Connected && !IsArmed);
         DisarmCommand = new RelayCommand(_controller.Disarm, () => IsArmed);
 
@@ -64,19 +79,46 @@ public sealed class PeaPanelViewModel : ViewModelBase
     public EndpointCandidate? SelectedEndpoint
     {
         get => _selectedEndpoint;
-        set { if (SetField(ref _selectedEndpoint, value)) ConnectCommand.RaiseCanExecuteChanged(); }
+        set
+        {
+            if (!SetField(ref _selectedEndpoint, value)) return;
+            ConnectionCommand.RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(EndpointUrlText));
+        }
     }
 
-    public ServiceRowViewModel? SelectedService
+    /// <summary>Single-expand: setting this collapses whichever row was open. Holding one field
+    /// rather than two is also what fixes the KNOWN_GAPS item where the selected row survived its
+    /// own service disappearing from the model.</summary>
+    public ServiceRowViewModel? ExpandedService
     {
-        get => _selectedService;
-        set { if (SetField(ref _selectedService, value)) UpdateSelectedDetail(); }
+        get => _expandedService;
+        private set
+        {
+            if (ReferenceEquals(_expandedService, value)) return;
+            if (_expandedService is { } previous) previous.IsExpanded = false;
+            _expandedService = value;
+            if (value is { } next) next.IsExpanded = true;
+            OnPropertyChanged();
+            UpdateExpandedDetail();
+        }
     }
 
-    public ServiceDetailViewModel? SelectedServiceDetail
+    public ServiceDetailViewModel? ExpandedDetail
     {
-        get => _selectedServiceDetail;
-        private set => SetField(ref _selectedServiceDetail, value);
+        get => _expandedDetail;
+        private set => SetField(ref _expandedDetail, value);
+    }
+
+    /// <summary>Raised only when the user clicks a row, never on a refresh — see spec §6.4.</summary>
+    public event EventHandler<string>? ExpandRequested;
+
+    /// <summary>Bound to the row's click. Clicking the open row closes it.</summary>
+    public void ToggleExpanded(ServiceRowViewModel row)
+    {
+        var opening = !ReferenceEquals(ExpandedService, row);
+        ExpandedService = opening ? row : null;
+        if (opening) ExpandRequested?.Invoke(this, row.RefId);
     }
 
     public string StatusText
@@ -102,11 +144,84 @@ public sealed class PeaPanelViewModel : ViewModelBase
     /// deferred to phase 8.</summary>
     public string? EndpointUrlOverride { get => _endpointUrlOverride; set => SetField(ref _endpointUrlOverride, value); }
 
-    public AsyncRelayCommand ConnectCommand { get; }
+    /// <summary>The header's single primary button (spec §2.1) — Connect, Disconnect or Retry
+    /// depending on <see cref="PeaController.State"/>.</summary>
+    public AsyncRelayCommand ConnectionCommand { get; }
 
-    public AsyncRelayCommand DisconnectCommand { get; }
+    /// <summary>Spec §7: an MTP that declares no OPC UA server gets no connect button at all,
+    /// rather than a disabled one inviting a click that can never work.</summary>
+    public bool ShowConnectionButton =>
+        !(_controller.State == PeaControllerState.Extracted && _controller.EndpointCandidates.Count == 0);
+
+    public string ConnectionButtonText => _controller.State switch
+    {
+        PeaControllerState.Connected => "Disconnect",
+        PeaControllerState.Connecting => "Connecting…",
+        PeaControllerState.Faulted => "Retry",
+        _ => "Connect",
+    };
+
+    /// <summary>Header dot and mode bar both key off this rather than re-deriving the controller
+    /// state through a converter.</summary>
+    public PeaControllerState ConnectionState => _controller.State;
+
+    /// <summary>The module name from the MTP, or a placeholder for the states that have no
+    /// document (spec §7). Never empty — the header must keep its height across every state.</summary>
+    public string ModuleName => string.IsNullOrWhiteSpace(_controller.Model?.ModuleName)
+        ? (_controller.Model is null ? "No document" : "MTP Control")
+        : _controller.Model!.ModuleName!;
+
+    /// <summary>The endpoint actually in play: the connected URL while connected, otherwise the
+    /// session-effective candidate. Not re-derived in the view, so the header can never disagree
+    /// with what Connect used.</summary>
+    public string EndpointUrlText =>
+        _controller.ConnectedEndpointUrl ?? CurrentEndpoint?.Url ?? "—";
 
     public bool IsArmed => _controller.Armed == ArmedState.Control;
+
+    /// <summary>Connected but not armed — the Monitor half of the mode bar. Deliberately false
+    /// while disconnected: neither bar belongs on a panel with nothing to command.</summary>
+    public bool IsMonitoring =>
+        _controller.State == PeaControllerState.Connected && _controller.Armed != ArmedState.Control;
+
+    public string ServiceCountText => Services.Count switch
+    {
+        0 => "No services",
+        1 => "1 service",
+        var n => $"{n} services",
+    };
+
+    /// <summary>What the list region says when it has no rows (spec §7). The error detail itself
+    /// stays in <see cref="ErrorText"/>.</summary>
+    /// <summary>Spec §7: the Idle body offers a way in, rather than only describing one.</summary>
+    public bool ShowOpenMtpLink => _controller.State == PeaControllerState.Idle;
+
+    /// <summary>
+    /// Spec §7: a certificate-related failure gets a link to the Certificate Manager, because it
+    /// is the one connection failure the operator can resolve from inside this plugin. Matched on
+    /// the message rather than an exception type: <see cref="PeaController.ConnectionError"/> is
+    /// already a flattened string by the time it reaches here, and the OPC UA stack reports
+    /// <c>BadCertificate*</c> status codes that never pass through
+    /// <see cref="CertificateRejectedException"/> at all.
+    /// </summary>
+    public bool ShowCertificateManagerLink =>
+        _controller.State == PeaControllerState.Faulted &&
+        ErrorText is { } message &&
+        message.Contains("certificate", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsFaulted => _controller.State == PeaControllerState.Faulted;
+
+    public string EmptyStateText => _controller.State switch
+    {
+        PeaControllerState.Idle => "Open an MTP or AMLX file to see its services.",
+        PeaControllerState.Extracted when _controller.EndpointCandidates.Count == 0 =>
+            "This MTP declares no OPC UA server.",
+        PeaControllerState.Extracted => "Disconnected. Connect to see live service state.",
+        PeaControllerState.Connecting => "Connecting…",
+        PeaControllerState.Connected => "Connected. This PEA exposes no services.",
+        PeaControllerState.Faulted => "Connection failed.",
+        _ => string.Empty,
+    };
 
     public PeaController Controller => _controller;
 
@@ -143,7 +258,36 @@ public sealed class PeaPanelViewModel : ViewModelBase
         && _controller.EndpointCandidates.Count > 0
         && (_controller.EndpointCandidates.Count == 1 || SelectedEndpoint is not null);
 
-    private bool CanDisconnect => _controller.State is PeaControllerState.Connected or PeaControllerState.Faulted;
+    /// <summary>Retry is enabled from <c>Faulted</c> even though <see cref="CanConnect"/> is not:
+    /// the controller only leaves <c>Faulted</c> via <c>DisconnectAsync</c>, which
+    /// <see cref="RunConnectionActionAsync"/> does first.</summary>
+    private bool CanRunConnectionAction => _controller.State switch
+    {
+        PeaControllerState.Connected => true,
+        PeaControllerState.Faulted => HasConnectableEndpoint,
+        PeaControllerState.Extracted => CanConnect,
+        _ => false,
+    };
+
+    private bool HasConnectableEndpoint =>
+        _controller.EndpointCandidates.Count > 0
+        && (_controller.EndpointCandidates.Count == 1 || SelectedEndpoint is not null);
+
+    private async Task RunConnectionActionAsync()
+    {
+        if (_controller.State == PeaControllerState.Connected)
+        {
+            await _controller.DisconnectAsync(CancellationToken.None);
+            return;
+        }
+
+        // Faulted keeps the failed session's remains; disconnecting is what returns the controller
+        // to Extracted, which is the only state ConnectAsync accepts.
+        if (_controller.State == PeaControllerState.Faulted)
+            await _controller.DisconnectAsync(CancellationToken.None);
+
+        await ConnectAsync();
+    }
 
     /// <summary>Called from <see cref="PluginView.ChangeAMLFilePath"/>. Fire-and-forget by design
     /// — the editor's own call must not block (mirrors MtpVerification's ActivateSafeAsync).
@@ -210,10 +354,18 @@ public sealed class PeaPanelViewModel : ViewModelBase
     {
         ErrorText = _controller.ExtractionError ?? _controller.ConnectionError;
 
-        AvailableEndpoints.Clear();
-        if (_controller.EndpointCandidates.Count > 1)
-            foreach (var candidate in _controller.EndpointCandidates)
-                AvailableEndpoints.Add(candidate);
+        // Update-in-place, matching UpdateServiceRows's shape: clearing and rebuilding this
+        // collection every tick (the prior approach) transiently empties it, which resets the
+        // ComboBox's two-way-bound SelectedItem to null and takes SelectedEndpoint with it — on a
+        // multi-endpoint MTP, every refresh after the first silently dropped the user's choice.
+        var wanted = _controller.EndpointCandidates.Count > 1
+            ? _controller.EndpointCandidates
+            : (IReadOnlyList<EndpointCandidate>)[];
+
+        for (var i = AvailableEndpoints.Count - 1; i >= 0; i--)
+            if (!wanted.Contains(AvailableEndpoints[i])) AvailableEndpoints.RemoveAt(i);
+        foreach (var candidate in wanted)
+            if (!AvailableEndpoints.Contains(candidate)) AvailableEndpoints.Add(candidate);
 
         StatusText = _controller.State switch
         {
@@ -228,14 +380,31 @@ public sealed class PeaPanelViewModel : ViewModelBase
         };
 
         UpdateServiceRows();
-        UpdateSelectedDetail();
+        UpdateExpandedDetail();
 
-        ConnectCommand.RaiseCanExecuteChanged();
-        DisconnectCommand.RaiseCanExecuteChanged();
+        ConnectionCommand.RaiseCanExecuteChanged();
         ArmCommand.RaiseCanExecuteChanged();
         DisarmCommand.RaiseCanExecuteChanged();
+
         OnPropertyChanged(nameof(IsArmed));
+        OnPropertyChanged(nameof(IsMonitoring));
+        OnPropertyChanged(nameof(IsFaulted));
+        OnPropertyChanged(nameof(ConnectionState));
+        OnPropertyChanged(nameof(ConnectionButtonText));
+        OnPropertyChanged(nameof(ShowConnectionButton));
+        OnPropertyChanged(nameof(ModuleName));
+        OnPropertyChanged(nameof(EndpointUrlText));
+        OnPropertyChanged(nameof(ServiceCountText));
+        OnPropertyChanged(nameof(EmptyStateText));
+        OnPropertyChanged(nameof(ShowOpenMtpLink));
+        OnPropertyChanged(nameof(ShowCertificateManagerLink));
     }
+
+    /// <summary>Called by <c>PluginView.ApplyTheme</c> after <see cref="Theming.StatusBrushes"/>
+    /// has been re-applied. The box brushes are resolved at get-time, so without this the state
+    /// machine keeps painting the previous theme's palette until the next snapshot arrives —
+    /// which, on an idle PEA, may be never.</summary>
+    public void OnThemeChanged() => ExpandedDetail?.Machine.RefreshBrushes();
 
     /// <summary>The URL actually driving the live connection — not re-derived from
     /// <see cref="EndpointCandidates"/>/<see cref="SelectedEndpoint"/>, since those never reflect
@@ -245,9 +414,28 @@ public sealed class PeaPanelViewModel : ViewModelBase
 
     private void UpdateServiceRows()
     {
+        // DisconnectAsync (and the automatic Connected -> Faulted transition on a lost keep-alive,
+        // see PeaController.OnConnectionStateChanged) only clears the live accumulators — Model and
+        // Model.Services survive untouched, so an expanded row's Snapshot silently becomes
+        // ServiceSnapshot.Empty instead of vanishing from currentRefIds below. Neither of this
+        // method's other two clearing branches fires on a plain disconnect, which is how a
+        // Task 9 review caught an expanded row left open on an empty body after Disconnect.
+        //
+        // Edge-triggered on leaving Connected, not level-triggered on "state != Connected": rows
+        // (and expansion) are perfectly normal while merely Extracted — Phase 4's checklist expects
+        // rows before the first Connect — so a user who expands a row while already disconnected
+        // must not have the very next refresh tick undo it.
+        var leavingConnected = _previousConnectionState == PeaControllerState.Connected
+            && _controller.State != PeaControllerState.Connected;
+        _previousConnectionState = _controller.State;
+
         if (_controller.Model is null || _controller.Snapshot is not { } snapshot)
         {
+            // Clearing Services without clearing the expansion is how the KNOWN_GAPS orphan came
+            // back: the row object survives in ExpandedService with IsExpanded still true, and the
+            // next document to load renders its body against a service that no longer exists.
             Services.Clear();
+            ExpandedService = null;
             return;
         }
 
@@ -261,35 +449,54 @@ public sealed class PeaPanelViewModel : ViewModelBase
 
             var existing = Services.FirstOrDefault(row => row.RefId == service.RefId);
             if (existing is not null)
-                existing.UpdateSnapshot(serviceSnapshot);
+                existing.UpdateSnapshot(service, serviceSnapshot);
             else
-                Services.Add(new ServiceRowViewModel(service.RefId, service.DisplayName, serviceSnapshot));
+                Services.Add(new ServiceRowViewModel(service, serviceSnapshot));
         }
 
         for (var i = Services.Count - 1; i >= 0; i--)
             if (!currentRefIds.Contains(Services[i].RefId)) Services.RemoveAt(i);
+
+        // The expanded row must not outlive the service it describes (KNOWN_GAPS).
+        if (ExpandedService is { } expanded && !currentRefIds.Contains(expanded.RefId))
+            ExpandedService = null;
+
+        // The Connected -> not-Connected edge computed above. The setter is itself idempotent
+        // (a no-op once ExpandedService is already null), so this cannot fight a row expanded
+        // while disconnected on any later, non-edge tick.
+        if (leavingConnected) ExpandedService = null;
     }
 
-    private void UpdateSelectedDetail()
+    private void UpdateExpandedDetail()
     {
-        if (SelectedService is null || _controller.Model is null || _controller.Snapshot is not { } snapshot)
+        if (ExpandedService is null || _controller.Model is null)
         {
-            SelectedServiceDetail = null;
+            ExpandedDetail = null;
             return;
         }
 
-        var service = _controller.Model.Services.FirstOrDefault(s => s.RefId == SelectedService.RefId);
-        if (service is null || !snapshot.ByServiceRefId.TryGetValue(service.RefId, out var serviceSnapshot))
+        var service = _controller.Model.Services.FirstOrDefault(s => s.RefId == ExpandedService.RefId);
+        if (service is null)
         {
-            SelectedServiceDetail = null;
+            ExpandedDetail = null;
             return;
         }
 
-        if (SelectedServiceDetail is { } current && current.RefId == service.RefId)
+        // Falls back to Empty for the same reason UpdateServiceRows does: a service extracted but
+        // not yet subscribed still has a row, and expanding it must show its (locked, blank) body
+        // rather than nothing at all.
+        var serviceSnapshot =
+            _controller.Snapshot is { } snapshot &&
+            snapshot.ByServiceRefId.TryGetValue(service.RefId, out var s)
+                ? s
+                : ServiceSnapshot.Empty;
+
+        if (ExpandedDetail is { } current && current.RefId == service.RefId)
             current.UpdateSnapshot(serviceSnapshot);
         else
-            SelectedServiceDetail = new ServiceDetailViewModel(
-                service, serviceSnapshot, _controller, ConfirmDisruptiveCommand, ex => ErrorText = ex.Message);
+            ExpandedDetail = new ServiceDetailViewModel(
+                service, serviceSnapshot, _controller, ConfirmDisruptiveCommand,
+                ex => ErrorText = ex.Message, _resolveBrush);
     }
 
     private bool ConfirmDisruptiveCommand(ServiceCommand command, string currentStateText, string serviceDisplayName)

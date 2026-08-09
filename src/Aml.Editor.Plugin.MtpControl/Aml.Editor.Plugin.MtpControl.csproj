@@ -9,7 +9,7 @@
     <AssemblyName>Aml.Editor.Plugin.MtpControl</AssemblyName>
     <RootNamespace>Aml.Editor.Plugin.MtpControl</RootNamespace>
     <PackageId>Aml.Editor.Plugin.MtpControl</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.1.15</Version>
     <Title>MTP Control — operate an MTP-compliant PEA over OPC UA</Title>
     <PackageTags>AMLEditor; AMLEditorPlugin.Net; AutomationML; MTP; OPC UA</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -31,13 +31,20 @@
 
   <!-- Core is a private implementation library, never published as its own NuGet package —
        bundle its DLL into this package's lib folder instead of letting pack emit an
-       unresolvable nuspec dependency on it. -->
+       unresolvable nuspec dependency on it. Also bundles every other copy-local reference
+       (the OPC UA SDK and its transitive dependencies, e.g. BitFaster.Caching, Newtonsoft.Json)
+       for the same reason: Core references them directly, and unlike the sibling
+       MtpVerification plugin (whose Core project has no runtime dependency beyond what the
+       editor host already provides), these are not optional. The real AML Editor's plugin
+       loader does not restore missing dependencies at load time — confirmed 2026-08-07, it
+       hangs indefinitely on "Loading Plugins..." instead of failing loudly, which is what
+       happened before this target bundled anything beyond Core.dll itself. -->
   <PropertyGroup>
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyProjectReferencesToPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
   <Target Name="CopyProjectReferencesToPackage" DependsOnTargets="ResolveReferences">
     <ItemGroup>
-      <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths->WithMetadataValue('ReferenceSourceTarget', 'ProjectReference'))" />
+      <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths)" />
     </ItemGroup>
   </Target>
 
