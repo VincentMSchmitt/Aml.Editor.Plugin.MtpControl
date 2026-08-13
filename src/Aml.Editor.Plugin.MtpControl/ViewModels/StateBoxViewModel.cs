@@ -80,23 +80,29 @@ public sealed class StateBoxViewModel : ViewModelBase
 
     public Brush Fill => Resource(_box.Kind switch
     {
-        StateBoxKind.Active => CategoryBackgroundKey,
-        StateBoxKind.CommandDisruptive => Theming.StatusBrushes.ArmedBackground,
-        // not MahApps.Brushes.Accent4: that is the host accent at 20%, and the editor's own cyan
-        // over white measures 2.69 (spec §5.1), so accent-on-Accent4 lands around 2.5 as text.
-        StateBoxKind.Command => Theming.StatusBrushes.CommandBackground,
+        StateBoxKind.Active => CategoryBackgroundKey(ActiveCategory),
+        // Coloured by where the command leads, not by whether it is disruptive: Pause and Hold
+        // share Pause/Held's amber, Start shares Execute's green, and Stop and Abort share
+        // Aborted's red (Stopping/Stopped are Error-category everywhere, not just here).
+        StateBoxKind.CommandDisruptive or StateBoxKind.Command =>
+            CategoryBackgroundKey(_box.DiagramCategory ?? StateCategory.Unknown),
         _ => "MahApps.Brushes.ThemeBackground",
     });
 
     public Brush Stroke => Resource(_box.Kind switch
     {
-        StateBoxKind.Active => CategoryBrushKey,
-        StateBoxKind.CommandDisruptive => Theming.StatusBrushes.ArmedForeground,
-        StateBoxKind.Command => Theming.StatusBrushes.CommandBorder,
+        StateBoxKind.Active => CategoryBrushKey(ActiveCategory),
+        StateBoxKind.CommandDisruptive or StateBoxKind.Command =>
+            CategoryBrushKey(_box.DiagramCategory ?? StateCategory.Unknown),
         StateBoxKind.CommandRefused => Theming.StatusBrushes.RefusedBorder,
+        // The dashed "where do I end up" outline: same category brush as the command that leads
+        // here, so e.g. EXECUTE dashes green while IDLE is active, matching START's own colour.
         StateBoxKind.StateNameUnreachable when _box.IsRestingDestination =>
-            Theming.StatusBrushes.RestingBorder,
-        _ => "MahApps.Brushes.Gray5",
+            CategoryBrushKey(_box.DiagramCategory ?? StateCategory.Unknown),
+        // not MahApps.Brushes.Gray5: it is #B9B9B9 in *both* themes, so the outline that carries
+        // 15 of the 16 boxes in Monitor measures 1.96 on a white host — under §5.4's 3.0 graphics
+        // floor, and the value the approved mockup strokes these boxes with is #858585 anyway.
+        _ => Theming.StatusBrushes.OutlineSubtle,
     });
 
     public double StrokeThickness => _box.Kind switch
@@ -109,12 +115,12 @@ public sealed class StateBoxViewModel : ViewModelBase
 
     public Brush TextBrush => Resource(_box.Kind switch
     {
-        StateBoxKind.Active => CategoryForegroundKey,
-        StateBoxKind.CommandDisruptive => Theming.StatusBrushes.ArmedForeground,
-        StateBoxKind.Command => Theming.StatusBrushes.CommandForeground,
+        StateBoxKind.Active => CategoryForegroundKey(ActiveCategory),
+        StateBoxKind.CommandDisruptive or StateBoxKind.Command =>
+            CategoryForegroundKey(_box.DiagramCategory ?? StateCategory.Unknown),
         StateBoxKind.CommandRefused => Theming.StatusBrushes.RefusedForeground,
         StateBoxKind.StateNameUnreachable when _box.IsRestingDestination =>
-            Theming.StatusBrushes.RestingForeground,
+            CategoryForegroundKey(_box.DiagramCategory ?? StateCategory.Unknown),
         StateBoxKind.StateNameUnreachable => Theming.StatusBrushes.UnreachableForeground,
         // Monitor's state names are *not* muted — §4.4 keeps them at full neutral strength, because
         // Monitor is the read-only view in its own right, not a dimmed preview of Control.
@@ -133,7 +139,9 @@ public sealed class StateBoxViewModel : ViewModelBase
     /// only meaningful while this box is the active one.</summary>
     public StateCategory ActiveCategory { get; set; } = StateCategory.Unknown;
 
-    private string CategoryBrushKey => ActiveCategory switch
+    // Shared by the Active box (keyed off the live ActiveCategory) and by every command /
+    // resting-destination box (keyed off StateBox.DiagramCategory) — one palette, two callers.
+    private static string CategoryBrushKey(StateCategory category) => category switch
     {
         StateCategory.Idle => Theming.StatusBrushes.StateIdle,
         StateCategory.Active => Theming.StatusBrushes.StateActive,
@@ -142,7 +150,7 @@ public sealed class StateBoxViewModel : ViewModelBase
         _ => Theming.StatusBrushes.StateUnknown,
     };
 
-    private string CategoryBackgroundKey => ActiveCategory switch
+    private static string CategoryBackgroundKey(StateCategory category) => category switch
     {
         StateCategory.Active => Theming.StatusBrushes.ChannelFreeBackground,
         StateCategory.Error => Theming.StatusBrushes.ErrorBackground,
@@ -154,7 +162,7 @@ public sealed class StateBoxViewModel : ViewModelBase
     /// 3.0 graphics floor against the panel; the label sits on the category's own fill and answers
     /// to 4.5 — State.Error #D0284C on Error.Background #FFCAD5 measures 3.58, which is precisely
     /// the pairing spec §5.3 rejects and the reason each composite ships a Foreground.</summary>
-    private string CategoryForegroundKey => ActiveCategory switch
+    private static string CategoryForegroundKey(StateCategory category) => category switch
     {
         StateCategory.Active => Theming.StatusBrushes.ChannelFreeForeground,
         StateCategory.Error => Theming.StatusBrushes.ErrorForeground,

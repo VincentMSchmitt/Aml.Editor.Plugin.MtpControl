@@ -41,15 +41,17 @@ public class ServiceStateModelTests
 
     [Theory]
     [InlineData(16u, StateCategory.Idle)]        // Idle
-    [InlineData(4u, StateCategory.Idle)]         // Stopped
     [InlineData(131072u, StateCategory.Idle)]    // Completed
     [InlineData(64u, StateCategory.Active)]      // Execute
     [InlineData(8u, StateCategory.Active)]       // Starting
-    [InlineData(128u, StateCategory.Active)]     // Stopping
     [InlineData(32u, StateCategory.PausedOrHeld)]   // Paused
     [InlineData(2048u, StateCategory.PausedOrHeld)] // Held
     [InlineData(256u, StateCategory.Error)]      // Aborting
     [InlineData(512u, StateCategory.Error)]      // Aborted
+    [InlineData(4u, StateCategory.Error)]        // Stopped — mirrors Aborted, not a clean Idle rest
+    [InlineData(128u, StateCategory.Error)]      // Stopping — mirrors Aborting
+    [InlineData(8192u, StateCategory.PausedOrHeld)] // Pausing — mirrors Paused
+    [InlineData(1024u, StateCategory.PausedOrHeld)] // Holding — mirrors Held
     public void States_map_to_their_category(uint raw, StateCategory expected)
         => Assert.Equal(expected, ServiceStateInfo.From(raw).Category);
 

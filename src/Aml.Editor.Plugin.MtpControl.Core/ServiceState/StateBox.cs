@@ -30,12 +30,16 @@ public enum StateBoxKind
 /// box always reads as a verb, honouring <see cref="ServiceCommands.OperatorWritable"/>'s rule that
 /// an automatic transition is displayed as a state and never offered as a button.
 /// </summary>
+/// <param name="DiagramCategory">The category this diagram paints the box with — <see
+/// cref="ServiceStateInfo.CategoryOf"/> of the state a command box leads to, or of a
+/// resting-destination box's own state; null everywhere else.</param>
 public readonly record struct StateBox(
     ServiceStateValue State,
     string Label,
     StateBoxKind Kind,
     ServiceCommand Command,
-    bool IsRestingDestination)
+    bool IsRestingDestination,
+    StateCategory? DiagramCategory = null)
 {
     public bool IsClickable => Kind is StateBoxKind.Command or StateBoxKind.CommandDisruptive;
 }

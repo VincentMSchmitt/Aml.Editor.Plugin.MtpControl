@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using Aml.Editor.Plugin.Contracts;
 using Aml.Editor.Plugin.Contracts.Commanding;
 using Aml.Editor.Plugin.WPFBase;
@@ -18,7 +19,7 @@ namespace Aml.Editor.Plugin.MtpControl;
 /// sibling MtpVerification plugin's proven convention; see this plan's "Established facts".
 /// </summary>
 public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotifyAMLDocumentSaved,
-    IEditorCommanding, ISupportsThemes
+    IEditorCommanding, ISupportsThemes, IToolBarIntegration
 {
     private readonly PeaPanelViewModel _viewModel;
 
@@ -26,6 +27,11 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     /// editor confirms it opened (or the document changes to something else) — mirrors
     /// MtpVerification's <c>MtpPluginController._containerPath</c>.</summary>
     private string? _pendingContainerPath;
+
+    /// <summary>The temp copy of a container's embedded AML currently handed to the editor, if
+    /// any (a bare .aml is opened in place and never recorded here). Deleted once the editor
+    /// stops showing it — see <see cref="TempAmlWorkspace"/>.</summary>
+    private string? _extractedAmlPath;
 
     /// <summary>The path last handed to <c>OpenCAEXFile</c> by this plugin itself. The editor's own
     /// <see cref="ChangeAMLFilePath"/> callback echoes this path back when the open succeeds — that
@@ -63,6 +69,11 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
 
     /// <summary>Backs the "Settings" menu command — see <see cref="_openMtpFileCommand"/>.</summary>
     private readonly Aml.Editor.Plugin.MtpControl.Commands.RelayCommand _settingsCommand;
+
+    /// <summary>Backs <see cref="ToolBarCommands"/> — built once in the constructor because the
+    /// host reads the property whenever it rebuilds the toolbar, and a fresh list each time would
+    /// hand it new <see cref="PluginCommand"/> instances with no <c>CanExecute</c> subscribers.</summary>
+    private readonly List<PluginCommand> _toolBarCommands;
 
     public PluginView()
     {
@@ -111,6 +122,22 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
             Command = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(OpenAbout)
         });
 
+        // The editor toolbar entry, mirroring the sibling MtpVerification plugin's own toolbar
+        // integration (MtpVerificationPlugin.cs): same command instance as the PlugIns-menu entry
+        // above, just surfaced as a button with an icon. CommandButtonContent is the host's
+        // fallback when CommandIcon fails to resolve.
+        _toolBarCommands = new List<PluginCommand>
+        {
+            new PluginCommand
+            {
+                CommandName = "Open MTP file",
+                CommandToolTip = "Open an MTP container or AML file and load it into the editor",
+                CommandButtonContent = new System.Windows.Controls.TextBlock { Text = "Open MTP file" },
+                Command = _openMtpFileCommand,
+                CommandIcon = LoadIcon("Open_MTP.png")
+            }
+        };
+
         ApplyTheme();
     }
 
@@ -119,6 +146,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     protected override void ActivateCommandExecute(object parameter)
     {
         base.ActivateCommandExecute(parameter);
+        TempAmlWorkspace.SweepOrphanedSessions();
         _openMtpFileCommand.RaiseCanExecuteChanged();
         _settingsCommand.RaiseCanExecuteChanged();
     }
@@ -127,9 +155,45 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     protected override void TerminateCommandExecute(object parameter)
     {
         base.TerminateCommandExecute(parameter);
+        DiscardExtractedAml();
+        TempAmlWorkspace.CleanupSession();
         _openMtpFileCommand.RaiseCanExecuteChanged();
         _settingsCommand.RaiseCanExecuteChanged();
     }
+
+    /// <summary>
+    /// Loads a bundled toolbar icon PNG by pack URI — the same pattern AboutWindow.xaml already
+    /// uses for Plugin.png/Hochschule_Pforzheim.png, just invoked from code instead of
+    /// XAML, and the same approach the sibling MtpVerification plugin uses for its own toolbar
+    /// icons. <see cref="PluginCommand.CommandIcon"/> (Aml.Editor.Plugin.Contract 4.3.0) is
+    /// declared as <see cref="BitmapImage"/> specifically, not the more general
+    /// <c>ImageSource</c>, so the Aml.Skins Icons.xaml entries (all <c>DrawingImage</c>) cannot be
+    /// used here — hence a pre-rendered PNG bundled with the plugin (Assets/Open_MTP.png, picked
+    /// up by the existing "Assets\*.png" Resource glob in the csproj). Returns <c>null</c> rather
+    /// than throwing if pack-URI resolution fails at runtime, so a bad asset degrades one toolbar
+    /// button (the host falls back to <c>CommandButtonContent</c>) instead of taking down the
+    /// whole panel's construction.
+    /// </summary>
+    private static BitmapImage? LoadIcon(string assetFileName)
+    {
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.UriSource = new Uri(
+                $"pack://application:,,,/Aml.Editor.Plugin.MtpControl;component/Assets/{assetFileName}");
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.EndInit();
+            bitmap.Freeze();
+            return bitmap;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    public List<PluginCommand> ToolBarCommands => _toolBarCommands;
 
     public override bool CanClose => true;
 
@@ -164,6 +228,9 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         {
             _pendingContainerPath = null;
             _lastOpenedAmlPath = null;
+            // The editor moved on; our copy of the previous container's AML is dead weight now.
+            if (!string.Equals(amlFilePath, _extractedAmlPath, StringComparison.OrdinalIgnoreCase))
+                DiscardExtractedAml();
             source = new MtpSource.EditorDocument(amlFilePath);
         }
 
@@ -201,19 +268,35 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
 
         _pendingContainerPath = null;
         _lastOpenedAmlPath = null;
+        DiscardExtractedAml();
         _viewModel.OnDocumentClosed();
     }
 
     public void DocumentSaved(string path) => _viewModel.OnDocumentSaved(path);
 
-    public void ApplicationClose() { }
+    public void ApplicationClose()
+    {
+        DiscardExtractedAml();
+        TempAmlWorkspace.CleanupSession();
+    }
+
+    /// <summary>Deletes the temp copy currently handed to the editor, if there is one. Safe to
+    /// call repeatedly, and a no-op for a bare .aml opened in place — see
+    /// <see cref="TempAmlWorkspace.TryDelete"/>.</summary>
+    private void DiscardExtractedAml()
+    {
+        TempAmlWorkspace.TryDelete(_extractedAmlPath);
+        _extractedAmlPath = null;
+    }
 
     /// <summary>The Idle body's "Open an MTP or AMLX file" link (spec §7). The panel's own
-    /// toolbar button is gone, so this and the editor menu command are the two ways in.</summary>
+    /// toolbar button is gone, so this, the editor menu command and the editor toolbar button
+    /// (<see cref="ToolBarCommands"/>) are the ways in.</summary>
     private void OpenMtpFile_Click(object sender, RoutedEventArgs e) => OpenMtpFile();
 
-    /// <summary>Shared by the toolbar button and the "Open MTP file" menu command registered in the
-    /// constructor — both are just different entry points into the same picker.</summary>
+    /// <summary>Shared by the Idle body's link and the "Open MTP file" menu and editor-toolbar
+    /// commands registered in the constructor — all just different entry points into the same
+    /// picker.</summary>
     private void OpenMtpFile()
     {
         var dlg = new OpenFileDialog
@@ -259,6 +342,9 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         }
 
         string amlPath;
+        // Whatever happens below, the copy from the previous open stops being the editor's
+        // document — drop it before making another one.
+        DiscardExtractedAml();
         try
         {
             amlPath = reader.IsBareAmlFile(dlg.FileName) ? dlg.FileName : reader.ExtractEmbeddedAml(dlg.FileName);
@@ -270,6 +356,8 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
             return;
         }
 
+        if (!reader.IsBareAmlFile(dlg.FileName)) _extractedAmlPath = amlPath;
+
         _pendingContainerPath = dlg.FileName;
         _lastOpenedAmlPath = amlPath; // set before OpenCAEXFile: the echo can land re-entrantly
         _awaitingOwnEditorEcho = true; // same reasoning — see the field's doc comment
@@ -279,6 +367,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         _pendingContainerPath = null;
         _lastOpenedAmlPath = null;
         _awaitingOwnEditorEcho = false;
+        DiscardExtractedAml(); // the editor never took it, so nothing can be holding it open
         if (!args.Cancelled)
             MessageBox.Show("The editor did not open the file.", "Open MTP file",
                 MessageBoxButton.OK, MessageBoxImage.Error);
@@ -293,6 +382,9 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         if (sender is FrameworkElement { DataContext: ServiceRowViewModel row })
             _viewModel.ToggleExpanded(row);
     }
+
+    /// <summary>The header's Settings button — see <see cref="OpenSettings"/>.</summary>
+    private void SettingsButton_Click(object sender, RoutedEventArgs e) => OpenSettings();
 
     /// <summary>The Faulted body's Certificate Manager link (spec §7). A rejected or untrusted
     /// server certificate is the one connection failure an operator can resolve from inside this

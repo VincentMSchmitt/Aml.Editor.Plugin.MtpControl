@@ -86,10 +86,13 @@ public static class ServiceRowProjection
     };
 
     /// <summary>An id with no matching procedure renders as the bare number rather than being
-    /// hidden — the operator can still act on a number they can see.</summary>
+    /// hidden — the operator can still act on a number they can see. <c>0</c> is the MTP's
+    /// reserved "no procedure selected" value (see <see cref="Mtp.ProcedureModel"/>), so it renders
+    /// as <c>Unset</c> rather than a number no procedure will ever actually declare.</summary>
     private static string NameOf(ServiceModel service, int? id)
     {
         if (id is not { } value) return None;
+        if (value == 0) return "Unset";
         return service.Procedures.FirstOrDefault(p => p.ProcedureId == value)?.Name
                ?? value.ToString();
     }

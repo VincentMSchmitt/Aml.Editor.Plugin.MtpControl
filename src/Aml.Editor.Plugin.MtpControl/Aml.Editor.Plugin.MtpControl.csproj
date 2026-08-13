@@ -9,14 +9,14 @@
     <AssemblyName>Aml.Editor.Plugin.MtpControl</AssemblyName>
     <RootNamespace>Aml.Editor.Plugin.MtpControl</RootNamespace>
     <PackageId>Aml.Editor.Plugin.MtpControl</PackageId>
-    <Version>0.1.15</Version>
-    <Title>MTP Control — operate an MTP-compliant PEA over OPC UA</Title>
+    <Version>1.0.0</Version>
+    <Title>MTP Control</Title>
     <PackageTags>AMLEditor; AMLEditorPlugin.Net; AutomationML; MTP; OPC UA</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Authors>Vincent Schmitt</Authors>
     <Company>Pforzheim University</Company>
     <Copyright>Copyright © 2026 Vincent Schmitt</Copyright>
-    <Description>Operates a single MTP-compliant Process Equipment Assembly over OPC UA from a docked panel in the AutomationML Editor.</Description>
+    <Description>This plugin makes it possible to monitor or operate a single MTP-compliant Process Equipment Assembly over OPC UA.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

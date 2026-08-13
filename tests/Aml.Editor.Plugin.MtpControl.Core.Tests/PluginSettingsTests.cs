@@ -21,7 +21,6 @@ public class PluginSettingsTests : IDisposable
     {
         var settings = new JsonSettingsStore<PluginSettings>(FilePath).Load();
 
-        Assert.True(settings.WriteEndpointToMtp);
         Assert.True(settings.StartInMonitorMode);
         Assert.True(settings.ConfirmDisruptiveCommands);
 
@@ -53,7 +52,6 @@ public class PluginSettingsTests : IDisposable
         var store = new JsonSettingsStore<PluginSettings>(FilePath);
         store.Save(new PluginSettings
         {
-            WriteEndpointToMtp = false,
             StartInMonitorMode = false,
             ConfirmDisruptiveCommands = false,
             SecurityMode = MessageSecurityMode.SignAndEncrypt,
@@ -76,7 +74,6 @@ public class PluginSettingsTests : IDisposable
         });
 
         var reloaded = store.Load();
-        Assert.False(reloaded.WriteEndpointToMtp);
         Assert.False(reloaded.StartInMonitorMode);
         Assert.False(reloaded.ConfirmDisruptiveCommands);
 

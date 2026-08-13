@@ -66,8 +66,10 @@ public static class StateMachineProjection
                 : Disruptive.Contains(command) ? StateBoxKind.CommandDisruptive
                                                : StateBoxKind.Command;
 
+            var diagramCategory =
+                ServiceStateInfo.CategoryOf(ServiceStateMachine.RestingAfter(state));
             boxes.Add(new StateBox(state, LabelOf(command), kind, command,
-                                   IsRestingDestination: false));
+                                   IsRestingDestination: false, diagramCategory));
         }
 
         return MarkRestingDestinations(boxes);
@@ -101,7 +103,11 @@ public static class StateMachineProjection
             // StateNameUnreachable only: a resting state is never a command's target (every target
             // is transient), and a read-only projection has no clickable boxes to rest from.
             if (box.Kind == StateBoxKind.StateNameUnreachable && destinations.Contains(box.State))
-                boxes[i] = box with { IsRestingDestination = true };
+                boxes[i] = box with
+                {
+                    IsRestingDestination = true,
+                    DiagramCategory = ServiceStateInfo.CategoryOf(box.State),
+                };
         }
 
         return boxes;

@@ -40,11 +40,17 @@ internal static class StatusBrushes
     internal const string ChannelLockedForeground = "Channel.Locked.Foreground.Brush";
 
     // ---- state-machine boxes (spec §4.5) --------------------------------------------------
-    // These five groups exist because the machine's boxes are the one surface where text sits on
+    // These three groups exist because the machine's boxes are the one surface where text sits on
     // a *coloured or theme-dependent* fill and still has to clear 4.5. MahApps' neutrals cannot
     // serve: they are single values held across both themes, and no single grey clears 4.5 against
     // both #FFFFFF and #252525 (the two bounds cross at L≈0.18 vs L≈0.26). The accent cannot serve
     // either — it is whatever the host picked, so its ratio is unmeasurable by definition.
+    //
+    // Command boxes and their resting-destination boxes are not among these: they take no group of
+    // their own, they borrow the Channel.Free / Armed / Error / State.Neutral groups above and the
+    // State.* dot brushes, keyed by the category of the state the command leads to (spec: the
+    // control-mode state-machine colour pass) — so a command reads in the colour of the dot it is
+    // heading toward rather than a fixed colour tied to its kind.
 
     /// <summary>An in-scope command the PEA is refusing right now. Muted, but the command word
     /// stays legible: §4.5 keeps it deliberately.</summary>
@@ -55,23 +61,29 @@ internal static class StatusBrushes
     /// Muted relative to Monitor's neutral state name, which stays at full strength.</summary>
     internal const string UnreachableForeground = "Unreachable.Foreground.Brush";
 
-    /// <summary>A permitted, non-disruptive command. The editor's cyan family rather than the host
-    /// accent: Accent-on-Accent4 measures ≈2.5, and an unmeasurable colour cannot be held to
-    /// §5.4's floors.</summary>
-    internal const string CommandBackground = "Command.Background.Brush";
-    internal const string CommandBorder = "Command.Border.Brush";
-    internal const string CommandForeground = "Command.Foreground.Brush";
-
-    /// <summary>The non-transient state an enabled command settles into (§4.5) — a faint dotted
-    /// outline answering "where do I end up" without a label.</summary>
-    internal const string RestingBorder = "Resting.Border.Brush";
-    internal const string RestingForeground = "Resting.Foreground.Brush";
-
     /// <summary>The active box when its category is Idle or Unknown — the one category with no
     /// composite of its own. Same Color_007/005/002 neutral surface as the locked chip, keyed
     /// separately so restyling a chip cannot silently move a state box.</summary>
     internal const string StateNeutralBackground = "State.Neutral.Background.Brush";
     internal const string StateNeutralForeground = "State.Neutral.Foreground.Brush";
+
+    // ---- panel neutrals that MahApps cannot supply (spec §5.4) ----------------------------
+    // §5.2's rule is that neutrals come from MahApps.Brushes.*, and it holds for surfaces —
+    // Gray10 as a subtle fill is 1.07 against the panel, which is exactly what a subtle fill
+    // should be. It does not hold for *marks*: MahApps' light ramp is built for chrome on a
+    // white host, so its muted steps land far under both floors there while passing in dark
+    // (Gray5 #B9B9B9 = 1.96 light / 7.81 dark; Gray7 #D8D8D9 = 1.42 light / 3.78 dark;
+    // Gray3 #9D9D9D = 2.71 light / 5.65 dark). A mark that vanishes in one theme is the defect
+    // §5.4 exists to prevent, so these two take editor indices and invert with the theme.
+
+    /// <summary>Secondary label text: the four group labels of §2.3 and the collapsed row's
+    /// procedure readout. Color_002 — 7.34 light / 7.90 dark against the panel.</summary>
+    internal const string LabelMuted = "Label.Muted.Brush";
+
+    /// <summary>A subtle outline or glyph: the expander caret, the mode-segment border, and the
+    /// state-machine boxes that carry no command. Color_003 — 3.69 / 4.15, and the value the
+    /// approved mockup strokes its state boxes with.</summary>
+    internal const string OutlineSubtle = "Outline.Subtle.Brush";
 
     internal static void ApplyTo(ResourceDictionary resources, Theme theme)
     {
@@ -120,20 +132,13 @@ internal static class StatusBrushes
         // MahApps.Brushes.Text (≈21) and darker than illegible, not the literal hex.
         resources[UnreachableForeground] = Brush(dark ? "#909090" : "#727272");
 
-        // light: Color_035-family fg on a derived pale cyan, border Color_023 — 5.67 text,
-        // 3.69 border on its own fill (4.18 against the panel).
-        // dark: derived from the Color_024 hue, parallel to Channel.Free's #0E2A20 — 8.06 / 4.80.
-        resources[CommandBackground] = Brush(dark ? "#0E2A33" : "#E1F4FB");
-        resources[CommandBorder] = Brush(dark ? "#3E9CBE" : "#0086AF");
-        resources[CommandForeground] = Brush(dark ? "#74C9E8" : "#00668A");
-
-        // dotted outline 3.47 / 5.08 as a graphic; its state name 5.62 / 7.76 as text
-        resources[RestingBorder] = Brush(dark ? "#4C9EC0" : "#3F93B5");
-        resources[RestingForeground] = Brush(dark ? "#74C3E0" : "#10708F");
-
         // 6.67 / 6.51 — the same pairing Channel.Locked is measured at in §5.4
         resources[StateNeutralBackground] = Brush(dark ? "#333333" : "#F4F4F4");  // Color_007
         resources[StateNeutralForeground] = Brush(dark ? "#BABABA" : "#565656");  // Color_002
+
+        // ---- panel neutrals ---------------------------------------------------------------
+        resources[LabelMuted] = Brush(dark ? "#BABABA" : "#565656");   // Color_002, 7.34 / 7.90
+        resources[OutlineSubtle] = Brush("#858585");                   // Color_003, 3.69 / 4.15
     }
 
     private static SolidColorBrush Brush(string hex)

@@ -76,19 +76,13 @@ public class PeaControllerGatingTests
     [Fact]
     public async Task Stale_data_blocks_a_command_even_when_otherwise_permitted()
     {
-        var clock = new ManualTimeProvider();
-        var fake = new FakePeaConnection();
-        var controller = new PeaController(_ => fake, timeProvider: clock);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
-        var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(
-            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
-            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
-        MakeOperatorAndPermitStart(controller, fake, service.RefId);
+        var (controller, fake, refId) = await Connected();
+        var service = controller.Model!.Services.Single(s => s.RefId == refId);
+        MakeOperatorAndPermitStart(controller, fake, refId);
         controller.Arm();
-        clock.UtcNow += PeaController.StalenessWindow + TimeSpan.FromSeconds(1);
+        fake.Push(service.Nodes["StateCur"], new DataValue(Variant.Null, StatusCodes.BadNoCommunication, DateTime.UtcNow));
 
-        Assert.False(controller.CanIssueCommand(service.RefId, ServiceCommand.Start));
+        Assert.False(controller.CanIssueCommand(refId, ServiceCommand.Start));
     }
 
     [Fact]

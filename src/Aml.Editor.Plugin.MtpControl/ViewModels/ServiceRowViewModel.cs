@@ -38,8 +38,6 @@ public sealed class ServiceRowViewModel : ViewModelBase
     /// <summary>Empty unless a change is pending, in which case it reads <c>→ Name</c>.</summary>
     public string RequestedProcedureText => _view.RequestedProcedureText;
 
-    public bool HasPendingProcedure => _view.HasPendingProcedure;
-
     public bool IsExpanded
     {
         get => _isExpanded;
@@ -57,6 +55,5 @@ public sealed class ServiceRowViewModel : ViewModelBase
         OnPropertyChanged(nameof(SourceBadge));
         OnPropertyChanged(nameof(CurrentProcedureText));
         OnPropertyChanged(nameof(RequestedProcedureText));
-        OnPropertyChanged(nameof(HasPendingProcedure));
     }
 }

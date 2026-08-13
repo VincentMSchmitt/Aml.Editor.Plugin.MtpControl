@@ -10,10 +10,6 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Settings;
 /// </summary>
 public sealed class PluginSettings
 {
-    /// <summary>Gates the Settings window's Connection-tab "Apply to MTP" action (spec §6.3). When
-    /// false, an edited endpoint stays a session-only override.</summary>
-    public bool WriteEndpointToMtp { get; set; } = true;
-
     /// <summary>Start the panel in Monitor rather than Control mode. Spec §7.4.</summary>
     public bool StartInMonitorMode { get; set; } = true;
 

@@ -16,12 +16,6 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Pea;
 /// </summary>
 public sealed class PeaController : IAsyncDisposable
 {
-    /// <summary>
-    /// Ten times the default 500 ms publishing interval (<see cref="SubscriptionOptions.Default"/>),
-    /// so one missed publish is not a false alarm (design spec §2.4).
-    /// </summary>
-    public static readonly TimeSpan StalenessWindow = TimeSpan.FromSeconds(5);
-
     /// <summary>The service-level variables this phase subscribes to (design spec §2.3).</summary>
     private static readonly string[] SubscribedServiceVariables =
     [
@@ -32,7 +26,6 @@ public sealed class PeaController : IAsyncDisposable
     ];
 
     private readonly Func<PeaConnectionOptions, IPeaConnection> _connectionFactory;
-    private readonly TimeProvider _timeProvider;
     private readonly Func<string, ICredentialStore> _credentialStoreFactory;
     private readonly Dictionary<string, Accumulator> _accumulators = new();
     private readonly Dictionary<NodeRef, RoutingTarget> _routing = new();
@@ -47,13 +40,11 @@ public sealed class PeaController : IAsyncDisposable
     public PeaController(
         Func<PeaConnectionOptions, IPeaConnection>? connectionFactory = null,
         Func<string, ICredentialStore>? credentialStoreFactory = null,
-        TimeProvider? timeProvider = null,
         ArmedState initialArmedState = ArmedState.Monitor)
     {
         _connectionFactory = connectionFactory
             ?? (_ => throw new InvalidOperationException("No connection factory configured."));
         _credentialStoreFactory = credentialStoreFactory ?? (_ => new NullCredentialStore());
-        _timeProvider = timeProvider ?? TimeProvider.System;
         Armed = initialArmedState;
     }
 
@@ -291,7 +282,9 @@ public sealed class PeaController : IAsyncDisposable
                 $"Procedure selection is not currently permitted for service '{serviceRefId}'.");
 
         var node = RequireNode(serviceRefId, "ProcedureOp");
-        await _connection!.WriteAsync(node, procedureId, ct);
+        // ProcedureOp is a UInt32 on the PLC (same family as CommandOp below) — writing a plain
+        // Int32 Variant gets BadTypeMismatch back from the server.
+        await _connection!.WriteAsync(node, (uint)procedureId, ct);
     }
 
     public async Task WriteOperationModeAsync(string serviceRefId, OperationModeTarget target, CancellationToken ct)
@@ -349,10 +342,12 @@ public sealed class PeaController : IAsyncDisposable
                 $"Service '{serviceRefId}' does not declare '{variableName}'.");
     }
 
-    private bool IsStale(Accumulator acc) =>
-        acc.LastUpdateUtc is not { } last
-        || _timeProvider.GetUtcNow() - last > StalenessWindow
-        || acc.LatestQualityBad;
+    /// <summary>A service goes stale only on bad quality (design spec §2.4, revised) — a service can
+    /// legitimately sit unchanged for minutes at a time under change-based OPC UA publishing, so no
+    /// time window is enforced here. A dead link is caught separately: the SDK's session-level
+    /// keep-alive drives <see cref="OnConnectionStateChanged"/> to Faulted, which disarms and blocks
+    /// every command regardless of any single service's staleness.</summary>
+    private static bool IsStale(Accumulator acc) => acc.LatestQualityBad;
 
     private void BuildRouting(PeaModel model)
     {
@@ -379,7 +374,6 @@ public sealed class PeaController : IAsyncDisposable
         if (!_accumulators.TryGetValue(target.ServiceRefId, out var acc))
             _accumulators[target.ServiceRefId] = acc = new Accumulator();
 
-        acc.LastUpdateUtc = _timeProvider.GetUtcNow();
         acc.LatestQualityBad = StatusCode.IsBad(value.StatusCode);
 
         switch (target.VariableName)
@@ -417,8 +411,8 @@ public sealed class PeaController : IAsyncDisposable
             case "CommandEn":
                 acc.CommandEn = CommandPermissions.From(Convert.ToUInt32(value.Value));
                 break;
-            // WQC and OSLevel feed only LastUpdateUtc/LatestQualityBad above; no display field of
-            // their own in this phase (design spec §2.3).
+            // WQC and OSLevel feed only LatestQualityBad above; no display field of their own in
+            // this phase (design spec §2.3).
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -521,7 +515,6 @@ public sealed class PeaController : IAsyncDisposable
         public uint? StateCur;
         public int? ProcedureCur;
         public int? ProcedureReq;
-        public DateTimeOffset? LastUpdateUtc;
         public bool LatestQualityBad;
         public bool? OperationOff, OperationOperator, OperationAutomatic;
         public ChannelInfo? OperationChannel;

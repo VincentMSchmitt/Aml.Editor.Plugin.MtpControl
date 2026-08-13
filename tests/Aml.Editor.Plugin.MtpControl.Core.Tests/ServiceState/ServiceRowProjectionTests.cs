@@ -182,6 +182,24 @@ public class ServiceRowProjectionTests
         Assert.Equal(string.Empty, row.RequestedProcedureText);
     }
 
+    [Fact]
+    public void A_current_id_of_zero_renders_as_Unset()
+    {
+        var row = ServiceRowProjection.Project(
+            Service(("Dosis A", 1)), Snapshot(currentProcedure: 0));
+
+        Assert.Equal("Unset", row.CurrentProcedureText);
+    }
+
+    [Fact]
+    public void A_requested_id_of_zero_renders_as_Unset()
+    {
+        var row = ServiceRowProjection.Project(
+            Service(("Dosis A", 1)), Snapshot(currentProcedure: 1, requestedProcedure: 0));
+
+        Assert.Equal("→ Unset", row.RequestedProcedureText);
+    }
+
     /// <summary>Requested-but-no-current is still pending: the em dash is the current half.</summary>
     [Fact]
     public void A_requested_procedure_with_no_current_reading_is_pending()

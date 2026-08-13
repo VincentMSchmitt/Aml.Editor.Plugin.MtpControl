@@ -57,7 +57,9 @@ public class PeaControllerWriteTests
         await controller.WriteProcedureAsync(refId, 2, CancellationToken.None);
 
         var write = Assert.Single(fake.Writes);
-        Assert.Equal(2, write.Value);
+        // ProcedureOp is UInt32 on the wire (same family as CommandOp) — an Int32 write gets
+        // BadTypeMismatch back from a real server.
+        Assert.Equal((uint)2, write.Value);
     }
 
     [Fact]

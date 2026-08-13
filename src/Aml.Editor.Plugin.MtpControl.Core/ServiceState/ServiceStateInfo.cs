@@ -11,26 +11,7 @@ public readonly record struct ServiceStateInfo(
     public static ServiceStateInfo From(uint raw)
     {
         var value = (ServiceStateValue)raw;
-
-        var category = value switch
-        {
-            ServiceStateValue.Idle or ServiceStateValue.Stopped or ServiceStateValue.Completed
-                => StateCategory.Idle,
-
-            ServiceStateValue.Starting or ServiceStateValue.Execute or ServiceStateValue.Completing
-                or ServiceStateValue.Resuming or ServiceStateValue.Unholding
-                or ServiceStateValue.Resetting or ServiceStateValue.Stopping
-                or ServiceStateValue.Pausing or ServiceStateValue.Holding
-                => StateCategory.Active,
-
-            ServiceStateValue.Paused or ServiceStateValue.Held
-                => StateCategory.PausedOrHeld,
-
-            ServiceStateValue.Aborting or ServiceStateValue.Aborted
-                => StateCategory.Error,
-
-            _ => StateCategory.Unknown
-        };
+        var category = CategoryOf(value);
 
         var displayName = category == StateCategory.Unknown
             ? $"Unknown (0x{raw:X})"
@@ -38,4 +19,33 @@ public readonly record struct ServiceStateInfo(
 
         return new ServiceStateInfo(value, category, displayName);
     }
+
+    public static StateCategory CategoryOf(ServiceStateValue value) => value switch
+    {
+        ServiceStateValue.Idle
+        or ServiceStateValue.Completed
+            => StateCategory.Idle,
+
+        ServiceStateValue.Starting
+        or ServiceStateValue.Execute
+        or ServiceStateValue.Completing
+        or ServiceStateValue.Resuming
+        or ServiceStateValue.Unholding
+        or ServiceStateValue.Resetting
+            => StateCategory.Active,
+
+        ServiceStateValue.Paused
+        or ServiceStateValue.Held
+        or ServiceStateValue.Pausing
+        or ServiceStateValue.Holding
+            => StateCategory.PausedOrHeld,
+
+        ServiceStateValue.Aborting
+        or ServiceStateValue.Aborted
+        or ServiceStateValue.Stopping
+        or ServiceStateValue.Stopped
+            => StateCategory.Error,
+
+        _ => StateCategory.Unknown
+    };
 }

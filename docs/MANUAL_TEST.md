@@ -269,15 +269,26 @@ this section's multi-row and single-expand checks need.
 9. Issue one command and watch the active highlight move through the transient state to its
    resting state (e.g. Start moves through Starting and settles on Execute).
 10. **Resting-destination markers.** With a service in Execute and the panel in Control,
-    confirm the `HELD`, `PAUSED`, `STOPPED` and `ABORTED` boxes carry a *fine* dotted outline in a
-    cyan tint — visibly different from the coarser dash the transient states use and from the plain
-    outline on the unreachable boxes. Each one is where an enabled command settles: Hold → HELD,
-    Pause → PAUSED, Stop → STOPPED, Abort → ABORTED. Then find a command the PEA refuses and
+    confirm the `HELD`, `PAUSED`, `STOPPED` and `ABORTED` boxes carry a *fine* dotted outline —
+    visibly different from the coarser dash the transient states use and from the plain outline on
+    the unreachable boxes — each tinted to match the command that leads there, not a fixed colour:
+    `HELD` and `PAUSED` amber, `STOPPED` and `ABORTED` red. Then find a command the PEA refuses and
     confirm *its* resting box loses the dotted outline — the marker follows what is actually
     clickable, not what is in scope. Nothing automated can catch its absence: Core computes and
-    tests `IsRestingDestination`, but whether the `DataTrigger` in `StateMachineView.xaml` ever
-    reads it is only visible on screen.
-11. Find a service the PEA currently refuses a command on (cross-check `CommandEn`) and confirm
+    tests `IsRestingDestination` and `DiagramCategory`, but whether the `DataTrigger` in
+    `StateMachineView.xaml` ever reads them is only visible on screen.
+11. **Transient-state colour now matches the category it's heading into, everywhere, not only in
+    this diagram.** Drive a service through `Stopping`/`Stopped` and confirm both the diagram's
+    active-state box *and* the collapsed row's dot read red the whole way through (not green while
+    `Stopping`, flipping to red only at `Stopped`). Do the same for `Pausing`→`Paused` and
+    `Holding`→`Held`: both should read amber throughout, not green until they land. Contrast with
+    `Resuming`/`Unholding`, which stay green throughout — they head back to `Execute`, not into a
+    pause/hold/stop.
+12. **Command-box colour matches its destination's dot, not a fixed hue.** From Idle, confirm
+    `START` and its `EXECUTE` resting marker are both green (Execute's dot colour), not the old
+    fixed cyan. From Execute, confirm `PAUSE` and `HOLD` are both amber, and `STOP` and `ABORT` are
+    both red — all four used to render as one flat orange regardless of destination.
+13. Find a service the PEA currently refuses a command on (cross-check `CommandEn`) and confirm
     that command's box is greyed but its word stays readable, with a tooltip explaining why. Then
     put a service into **Automatic** operation mode while the panel is armed and its `CommandEn`
     still permits something: every in-scope box must render as a refused command — word legible,
@@ -285,25 +296,35 @@ this section's multi-row and single-expand checks need.
     mode — switch to Operator." Before this was gated, such a box rendered live and clickable, and
     confirming the disruptive-command dialog produced a `CommandNotPermittedException` banner
     instead of a command.
-12. With a service in Idle, confirm the Starting box reads "Start"; move it to Execute and confirm
+14. With a service in Idle, confirm the Starting box reads "Start"; move it to Execute and confirm
     the same box now reads "Restart" — Start and Restart share one target state.
-13. Arm the panel, then let a service go stale (pull the network). Confirm its state machine
+15. Arm the panel, then let a service go stale (pull the network). Confirm its state machine
     reverts to the Monitor (names-only, nothing clickable) rendering even though the panel is
     still armed — a stale reading must not offer a command the controller will refuse anyway.
-14. At the default dock width, confirm the state names in the machine are readable. **If they are
+16. At the default dock width, confirm the state names in the machine are readable. **If they are
     not, say so** — 7.5px is the arithmetic ceiling for fitting "COMPLETING" in the 50×20 box at
     that width, and the layout would need revisiting.
-15. Widen the dock and confirm the whole machine scales up uniformly (it sits in a `Viewbox`).
-16. Switch the editor between light and dark theme with the panel open. Confirm dots, mode
+17. Widen the dock and confirm the whole machine scales up uniformly (it sits in a `Viewbox`).
+18. Switch the editor between light and dark theme with the panel open. Confirm dots, mode
     badges, channel chips, the "CONTROL ARMED" bar and the state machine all follow, with no
     stale light-theme colours left behind.
-17. **Two-tone pending procedure text.** Change a service's requested procedure so it differs from
+19. **Muted text and subtle outlines on a light host** (§5.4). On the **light** theme specifically,
+    confirm all of the following are comfortably readable rather than nearly-white: the four group
+    labels (`PROCEDURE`, `OPERATION MODE`, `SOURCE MODE`, `STATE MACHINE`), each row's state text
+    and procedure line, both mode badges, the endpoint URL, the service-count footer, and the
+    "Read-only. Switch to Control…" notice. Then confirm the expander caret, the mode-segment
+    borders and the state-machine's command-less box outlines are visible without being loud. These
+    all previously used MahApps greys chosen for a dark host — `Gray5` measures 1.96 and `Gray7`
+    1.42 against white — so the light theme is the only place this can fail, and it fails by the
+    text disappearing rather than by looking wrong. Check the dark theme too, but the light one is
+    the test.
+20. **Two-tone pending procedure text.** Change a service's requested procedure so it differs from
     the current one. Confirm the collapsed row's procedure line reads `Current → Requested` with
     only the arrow and the requested name in the pending colour — the current name stays the
     ordinary grey. This is easy to regress into colouring the whole string as one run instead of
     two, and nothing automated guards the XAML side of it (the text split itself is unit-tested in
     Core, but which half gets the pending brush is a `PluginView.xaml` `DataTemplate` detail).
-18. **Certificate manager link — known gap.** Drive the connection to Faulted with an untrusted
+21. **Certificate manager link — known gap.** Drive the connection to Faulted with an untrusted
     server certificate (reject the trust prompt, or point at a server whose cert triggers
     `BadCertificateUntrusted`). Confirm the "Open the Certificate Manager…" link appears below the
     error text and opens Settings with the Certificates tab already selected. Then, if you can
@@ -314,10 +335,45 @@ this section's multi-row and single-expand checks need.
     does, `BadSecurityChecksFailed`'s does not, so a real operator hitting that second fault gets
     no way in even though this section otherwise reads as "certificate failures have a fix."
     Recorded here as an accepted gap, not a bug to file — but worth confirming it's still true.
-19. **Blocking — channel mapping.** Verify `0 = Operator, 1 = Automatic` against the vendor HMI;
+22. **Blocking — channel mapping.** Verify `0 = Operator, 1 = Automatic` against the vendor HMI;
     `ChannelInfo.cs` still records this mapping as provisional and never verified. This redesign
     raised the stakes on getting it wrong: the channel now decides whether the operation/source
     mode segments are enabled at all (`IsOperationModeWritable`/`IsSourceModeWritable`), not just
     which chip label is shown, so an inverted mapping would lock the operator out of modes they
     actually own. If it disagrees, correct `ChannelInfo.From` and its tests, and delete this
     caveat (and phase 4's item 6 above, which is the same open question).
+
+## Header controls: Settings button and Monitor/Control toggle (2026-08-13)
+
+Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
+phases 3-8's checks).
+
+1. Load `Bohrmodul_new.aml` in the editor. Confirm a **Settings** button appears in the header to the right of the Connect button, with a visible gap between it and Connect (not flush).
+2. Click **Settings** before connecting. Confirm the Settings window opens with all tabs and current values displayed.
+3. With no document loaded, click the Settings button. Confirm the "Load a document with a declared endpoint..." message box appears instead of opening the settings window.
+4. Before connecting (Extracted/disconnected state), confirm the **Monitor** and **Control** segments both render dimmed (55% opacity) with neutral colors — this is the "genuinely unavailable" look, distinct from either segment being merely the active one once connected.
+5. Connect to a PEA. Confirm the **Monitor** and **Control** buttons render as one adjoined segmented bar (shared border, no gap), in the same visual language as the SOURCE MODE toggle in an expanded service row.
+6. Confirm the currently-active segment (Monitor while connected-and-not-armed) renders at full opacity in its Accent color — not dimmed, even though it's disabled (clicking the active mode is a no-op).
+7. Click **Control** to arm. Confirm the Control segment turns the warning/danger color at full opacity (distinct from the blue Accent color used for OPERATION MODE/SOURCE MODE segments, and not dimmed) and the "⚠ Control armed. Commands will reach the PEA." banner appears.
+8. Click **Monitor** to disarm. Confirm the Monitor segment turns Accent-blue at full opacity and the danger color clears from the Control segment.
+9. If the loaded MTP declares no OPC UA server (`ShowConnectionButton` false), confirm the Connect button is absent but Settings still renders sensibly at the header's right edge, not orphaned or leaving a visible gap.
+10. At the default dock width (300px), confirm neither Settings, Connect, nor the endpoint URL text is clipped or overlapping.
+11. Repeat steps 5-8 in light theme. Confirm both segments stay legible and their colors render correctly.
+12. Repeat steps 5-8 in dark theme. Confirm both segments stay legible and their colors render correctly (per this project's existing theme-toggle test convention).
+
+## Editor toolbar button: Open MTP file (2026-08-13)
+
+Nothing automated covers `IToolBarIntegration` — the host builds the toolbar itself, and the icon
+is a pack-URI lookup that only resolves inside the real editor process.
+
+1. Start the AML Editor with the plugin installed and activate MTP Control. Confirm an **Open MTP
+   file** button appears in the editor's toolbar, with the open-folder icon rather than the plain
+   text fallback (the text fallback means `LoadIcon` returned null — Assets/Open_MTP.png missing
+   from the package or the assembly name in the pack URI drifted).
+2. Hover it. Confirm the tooltip reads "Open an MTP container or AML file and load it into the editor".
+3. Click it. Confirm the same file picker opens as the PlugIns > MTP Control > Open MTP file menu
+   entry, and that picking a valid `.mtp`/`.amlx`/`.aml` loads it and populates the panel — i.e.
+   both entry points really are the one command, not two divergent copies.
+4. Before the plugin is activated (or after terminating it), confirm the toolbar button is disabled
+   — it shares `_openMtpFileCommand`'s `IsActive` gate with the menu entry.
+5. Confirm the button survives a theme change (editor Options > theme) without losing its icon.

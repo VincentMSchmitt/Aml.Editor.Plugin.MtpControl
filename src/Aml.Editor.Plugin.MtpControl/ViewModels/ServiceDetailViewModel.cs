@@ -107,6 +107,8 @@ public sealed class ServiceDetailViewModel : ViewModelBase
         set
         {
             if (!SetField(ref _selectedProcedure, value)) return;
+            OnPropertyChanged(nameof(ShowProcedurePlaceholder));
+            OnPropertyChanged(nameof(CurrentProcedureDisplayText));
             if (_suppressProcedureWrite || value is null) return;
             // The CanExecute gate is not decoration: WPF can move SelectedItem for reasons that
             // are not a user's choice, and PeaController would throw straight back out of a
@@ -116,6 +118,23 @@ public sealed class ServiceDetailViewModel : ViewModelBase
     }
 
     public bool CanWriteProcedure => _controller.CanWriteProcedure(RefId);
+
+    /// <summary>Whether the panel is armed for Control. Drives the procedure control's two skins
+    /// (spec request): an interactive dropdown under Control, a read-only lookalike under
+    /// Monitor.</summary>
+    public bool IsControlMode => _controller.Armed == ArmedState.Control;
+
+    public bool IsMonitorMode => !IsControlMode;
+
+    /// <summary>Drives the "Select a Procedure..." watermark: shown only under Control while the
+    /// PEA has no procedure current. Not gated on <see cref="CanWriteProcedure"/> — Off/Auto still
+    /// shows the dropdown (disabled) with its placeholder, only Monitor swaps it out entirely.</summary>
+    public bool ShowProcedurePlaceholder => IsControlMode && SelectedProcedure is null;
+
+    /// <summary>The running procedure's name for Monitor's read-only skin — <c>0</c> is the MTP's
+    /// reserved "no procedure selected" value, so an unmatched <see cref="SelectedProcedure"/>
+    /// reads as <c>Unset</c> rather than blank.</summary>
+    public string CurrentProcedureDisplayText => SelectedProcedure?.Name ?? "Unset";
 
     public void UpdateSnapshot(ServiceSnapshot snapshot)
     {
@@ -162,6 +181,10 @@ public sealed class ServiceDetailViewModel : ViewModelBase
         }
 
         OnPropertyChanged(nameof(CanWriteProcedure));
+        OnPropertyChanged(nameof(IsControlMode));
+        OnPropertyChanged(nameof(IsMonitorMode));
+        OnPropertyChanged(nameof(ShowProcedurePlaceholder));
+        OnPropertyChanged(nameof(CurrentProcedureDisplayText));
     }
 
     /// <summary>Carries <see cref="ChannelInfo.DisplayName"/>'s <c>Unknown (0xNN)</c> through to

@@ -8,6 +8,7 @@
     xmlns:vm="clr-namespace:Aml.Editor.Plugin.MtpControl.ViewModels"
     xmlns:conv="clr-namespace:Aml.Editor.Plugin.MtpControl.Converters"
     xmlns:controls="clr-namespace:Aml.Editor.Plugin.MtpControl.Controls"
+    xmlns:sys="clr-namespace:System;assembly=mscorlib"
     mc:Ignorable="d"
     d:DesignWidth="300" d:DesignHeight="620">
 
@@ -25,12 +26,17 @@
 
       <!-- ============================ shared bits ============================ -->
 
+      <!-- The one fixed height the PROCEDURE row's dropdown/readout and the OPERATION MODE /
+           SOURCE MODE segmented buttons all share — pinned to what the ComboBox rendered at before
+           the Control skin tried (and failed) to auto-size down to the buttons' natural height. -->
+      <sys:Double x:Key="ProcedureControlHeight">22</sys:Double>
+
       <!-- The four group labels of §2.3. Siblings at one rank, no divider rules between them. -->
       <Style x:Key="GroupLabel" TargetType="TextBlock">
         <Setter Property="FontSize" Value="9" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Margin" Value="0,0,0,3" />
-        <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.Gray5}" />
+        <Setter Property="Foreground" Value="{DynamicResource Label.Muted.Brush}" />
       </Style>
 
       <!-- One segment of a mode control. The active segment *is* the readout (§2.3), so it takes
@@ -40,9 +46,13 @@
         <Setter Property="Margin" Value="0,0,-1,0" />
         <Setter Property="FontSize" Value="10.5" />
         <Setter Property="MinWidth" Value="0" />
-        <Setter Property="MinHeight" Value="0" />
+        <!-- Fixed, not auto: the procedure control's two skins (ComboBox chrome, the Monitor
+             readout) can't shrink below their own internal minimums, so this shared height —
+             ProcedureControlHeight — is the one all three are pinned to, rather than the other way
+             around. -->
+        <Setter Property="Height" Value="{StaticResource ProcedureControlHeight}" />
         <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.ThemeBackground}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Gray7}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Outline.Subtle.Brush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.Text}" />
         <Setter Property="Template">
@@ -71,12 +81,131 @@
         </Style.Triggers>
       </Style>
 
+      <!-- The header's Monitor/Control pair (banner row, not the expanded body): the same flat
+           bordered box ModeSegment uses, but with no fixed height — this row isn't part of the
+           expanded body's pinned-height mode row — and no shared IsActive trigger or dimming rule,
+           since Monitor and Control each carry a different active color and a different rule for
+           when they're genuinely unavailable vs. simply the active (and therefore disabled)
+           segment (see MonitorSegmentStyle / ControlSegmentStyle below). -->
+      <Style x:Key="HeaderModeSegmentBase" TargetType="Button">
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="Margin" Value="0,0,-1,0" />
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.ThemeBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Outline.Subtle.Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.Text}" />
+        <!-- The tooltip describes whichever mode is currently in effect, not the segment under the
+             cursor — one of the two segments is always the (disabled) active one, so both need
+             ShowOnDisabled to make the pair hoverable everywhere. -->
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      Padding="{TemplateBinding Padding}"
+                      SnapsToDevicePixels="True">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsArmed}" Value="True">
+            <Setter Property="ToolTip" Value="Control armed. Commands will reach the PEA." />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsMonitoring}" Value="True">
+            <Setter Property="ToolTip" Value="Read-only. Switch to Control to issue commands." />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+
+      <!-- Monitor half: active (connected, not armed) takes the same Accent an ordinary mode
+           segment uses — Monitor carries no extra warning weight. -->
+      <Style x:Key="MonitorSegmentStyle" TargetType="Button" BasedOn="{StaticResource HeaderModeSegmentBase}">
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsMonitoring}" Value="True">
+            <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Accent}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
+            <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.IdealForeground}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+          </DataTrigger>
+          <!-- Dim only when genuinely unavailable (e.g. disconnected), not when this segment is
+               simply the active one — DisarmCommand's CanExecute is IsArmed, so this segment is
+               always disabled while Monitor is active, and dimming that case too would fade the
+               very state it's meant to be showing. -->
+          <MultiDataTrigger>
+            <MultiDataTrigger.Conditions>
+              <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsEnabled}" Value="False" />
+              <Condition Binding="{Binding IsMonitoring}" Value="False" />
+            </MultiDataTrigger.Conditions>
+            <Setter Property="Opacity" Value="0.55" />
+          </MultiDataTrigger>
+        </Style.Triggers>
+      </Style>
+
+      <!-- Control half: active (armed) keeps the Armed/danger palette — this is a live-control
+           warning, not a cosmetic toggle color, so it must not collapse into MonitorSegmentStyle's
+           Accent. -->
+      <Style x:Key="ControlSegmentStyle" TargetType="Button" BasedOn="{StaticResource HeaderModeSegmentBase}">
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsArmed}" Value="True">
+            <Setter Property="Background" Value="{DynamicResource Armed.Background.Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Armed.Border.Brush}" />
+            <Setter Property="Foreground" Value="{DynamicResource Armed.Foreground.Brush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+          </DataTrigger>
+          <!-- Dim only when genuinely unavailable (e.g. disconnected), not when this segment is
+               simply the active one — ArmCommand's CanExecute requires !IsArmed, so this segment is
+               always disabled while Control is active, and dimming that case too would fade the
+               live-control warning colour it exists to show. -->
+          <MultiDataTrigger>
+            <MultiDataTrigger.Conditions>
+              <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsEnabled}" Value="False" />
+              <Condition Binding="{Binding IsArmed}" Value="False" />
+            </MultiDataTrigger.Conditions>
+            <Setter Property="Opacity" Value="0.55" />
+          </MultiDataTrigger>
+        </Style.Triggers>
+      </Style>
+
+      <!-- The procedure dropdown (Control skin). BasedOn the implicit MahApps ComboBox style so its
+           chrome/arrow survive; Padding/FontSize match ModeSegment, Height is pinned to
+           ProcedureControlHeight, and the same 0.55 disabled-opacity trigger ModeSegment uses is
+           added on top. MinHeight/MaxHeight are reset to 0/Height explicitly — MahApps' base
+           ComboBox style sets its own MinHeight, and WPF clamps ActualHeight to at least MinHeight
+           regardless of Height, so without this reset the ComboBox silently renders taller than
+           the Monitor-skin Border (which has no such floor) and the row visibly grows switching
+           from Monitor to Control. -->
+      <Style x:Key="ProcedureComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+        <Setter Property="Padding" Value="7,1" />
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="Height" Value="{StaticResource ProcedureControlHeight}" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MaxHeight" Value="{StaticResource ProcedureControlHeight}" />
+        <Style.Triggers>
+          <Trigger Property="IsEnabled" Value="False">
+            <Setter Property="Opacity" Value="0.55" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+
       <DataTemplate x:Key="ModeSegmentTemplate" DataType="{x:Type vm:ModeOptionViewModel}">
         <Button Content="{Binding Label}" Command="{Binding Select}" Style="{StaticResource ModeSegment}" />
       </DataTemplate>
 
       <ItemsPanelTemplate x:Key="HorizontalPanel">
         <StackPanel Orientation="Horizontal" />
+      </ItemsPanelTemplate>
+
+      <!-- SOURCE MODE's panel only: a single-row UniformGrid so its two segments stretch to evenly
+           fill whatever width the "ModeToggleWidth" SharedSizeGroup below hands them, rather than
+           sitting at their own (narrower) natural width. -->
+      <ItemsPanelTemplate x:Key="UniformHorizontalPanel">
+        <UniformGrid Rows="1" />
       </ItemsPanelTemplate>
 
       <!-- The channel chip of §3.4. Three palettes; a channel that was never read shows nothing at
@@ -94,45 +223,71 @@
       <!-- ========================= the expanded body ========================= -->
       <!--
         DataType is ServiceDetailViewModel: the ContentControl that hosts this template is handed
-        PeaPanelViewModel.ExpandedDetail, so everything below binds against the detail. The one
-        value that lives on the *row* rather than the detail — HasPendingProcedure, behind the
-        "pending" marker — is reached back through the panel as ExpandedService, which by
-        definition is the row hosting this body.
+        PeaPanelViewModel.ExpandedDetail, so everything below binds against the detail.
       -->
       <DataTemplate x:Key="ServiceDetailTemplate" DataType="{x:Type vm:ServiceDetailViewModel}">
         <Border Background="{DynamicResource MahApps.Brushes.Gray10}"
                 BorderBrush="{DynamicResource MahApps.Brushes.Accent}"
                 BorderThickness="3,0,0,0"
                 Padding="8,7,8,8">
-          <StackPanel>
+          <!-- IsSharedSizeScope roots the "ModeToggleWidth" SharedSizeGroup used by the OPERATION
+               MODE / SOURCE MODE rows below, so their toggle columns measure to one shared (max)
+               Auto width instead of each sizing to its own row's content. -->
+          <StackPanel Grid.IsSharedSizeScope="True">
 
             <TextBlock Text="PROCEDURE" Style="{StaticResource GroupLabel}" />
-            <DockPanel LastChildFill="True" Margin="0,0,0,8">
-              <TextBlock DockPanel.Dock="Right" Text="pending" FontSize="9.5" FontWeight="SemiBold"
-                         Margin="6,0,0,0" VerticalAlignment="Center"
-                         Foreground="{DynamicResource Pending.Brush}"
-                         Visibility="{Binding DataContext.ExpandedService.HasPendingProcedure,
-                                      RelativeSource={RelativeSource AncestorType=UserControl},
-                                      Converter={StaticResource BoolToVisibility}}" />
-              <ComboBox ItemsSource="{Binding Procedures}"
+            <Grid Margin="0,0,0,8">
+              <!-- Control's skin: an interactive dropdown. -->
+              <ComboBox Style="{StaticResource ProcedureComboBox}"
+                        ItemsSource="{Binding Procedures}"
                         DisplayMemberPath="Name"
                         SelectedItem="{Binding SelectedProcedure, Mode=TwoWay}"
                         IsEnabled="{Binding CanWriteProcedure}"
-                        FontSize="10.5" />
-            </DockPanel>
+                        Visibility="{Binding IsControlMode, Converter={StaticResource BoolToVisibility}}" />
+              <!-- Watermark shown only under Control while nothing is current
+                   (ShowProcedurePlaceholder); IsHitTestVisible=False so it never steals the click
+                   meant for the ComboBox beneath it. -->
+              <TextBlock Text="Select a Procedure..."
+                         IsHitTestVisible="False"
+                         VerticalAlignment="Center"
+                         Margin="9,0,0,0"
+                         FontSize="10.5"
+                         Foreground="{DynamicResource MahApps.Brushes.Gray3}"
+                         Visibility="{Binding ShowProcedurePlaceholder, Converter={StaticResource BoolToVisibility}}" />
+              <!-- Monitor's skin: the same box model as ModeSegment (Padding "7,1", BorderThickness
+                   1, Height pinned to ProcedureControlHeight) minus the toggle arrow, dimmed to the
+                   same 0.55 opacity ModeSegment uses for its own disabled state. Always shows the
+                   running procedure's name, or Unset. -->
+              <Border Height="{StaticResource ProcedureControlHeight}"
+                      Padding="7,1"
+                      BorderThickness="1"
+                      BorderBrush="{DynamicResource Outline.Subtle.Brush}"
+                      Background="{DynamicResource MahApps.Brushes.ThemeBackground}"
+                      Opacity="0.55"
+                      Visibility="{Binding IsMonitorMode, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding CurrentProcedureDisplayText}"
+                           FontSize="10.5"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource MahApps.Brushes.Text}" />
+              </Border>
+            </Grid>
 
             <TextBlock Text="OPERATION MODE" Style="{StaticResource GroupLabel}" />
-            <DockPanel LastChildFill="False" Margin="0,0,0,8">
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ModeToggleWidth" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
               <!-- §3.4 unlocks only for the Operator channel; §3.3 additionally locks whenever
                    ModeSnapshot.Active is null. Both live in IsOperationModeWritable rather than
                    in a trigger here, because a trigger on the channel alone silently drops the
                    second half. -->
-              <ItemsControl DockPanel.Dock="Left"
+              <ItemsControl Grid.Column="0"
                             IsEnabled="{Binding IsOperationModeWritable}"
                             ItemsSource="{Binding OperationModeOptions}"
                             ItemsPanel="{StaticResource HorizontalPanel}"
                             ItemTemplate="{StaticResource ModeSegmentTemplate}" />
-              <Border DockPanel.Dock="Left" Margin="6,0,0,0"
+              <Border Grid.Column="1" Margin="6,0,0,0"
                       Visibility="{Binding OperationChannel, Converter={StaticResource ChannelAccessToVisibility}}">
                 <TextBlock Text="{Binding OperationChannel, Converter={StaticResource ChannelAccessToLabel}}"
                            FontSize="9.5" />
@@ -157,16 +312,24 @@
                   </Style>
                 </Border.Style>
               </Border>
-            </DockPanel>
+            </Grid>
 
             <TextBlock Text="SOURCE MODE" Style="{StaticResource GroupLabel}" />
-            <DockPanel LastChildFill="False">
-              <ItemsControl DockPanel.Dock="Left"
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ModeToggleWidth" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <!-- UniformHorizontalPanel (not OPERATION MODE's plain HorizontalPanel): this column
+                   is sized off the shared group, typically wider than Internal/External's own
+                   natural width, so the two segments need to stretch evenly to fill it rather than
+                   sit at their own size with dead space beside them. -->
+              <ItemsControl Grid.Column="0"
                             IsEnabled="{Binding IsSourceModeWritable}"
                             ItemsSource="{Binding SourceModeOptions}"
-                            ItemsPanel="{StaticResource HorizontalPanel}"
+                            ItemsPanel="{StaticResource UniformHorizontalPanel}"
                             ItemTemplate="{StaticResource ModeSegmentTemplate}" />
-              <Border DockPanel.Dock="Left" Margin="6,0,0,0"
+              <Border Grid.Column="1" Margin="6,0,0,0"
                       Visibility="{Binding SourceChannel, Converter={StaticResource ChannelAccessToVisibility}}">
                 <TextBlock Text="{Binding SourceChannel, Converter={StaticResource ChannelAccessToLabel}}"
                            FontSize="9.5" />
@@ -190,7 +353,7 @@
                   </Style>
                 </Border.Style>
               </Border>
-            </DockPanel>
+            </Grid>
 
             <TextBlock Text="STATE MACHINE" Style="{StaticResource GroupLabel}" Margin="0,11,0,3" />
             <controls:StateMachineView DataContext="{Binding Machine}" />
@@ -236,11 +399,11 @@
 
                   <TextBlock Grid.Column="2" Text="{Binding StateText}" FontSize="10.5"
                              Margin="6,0,0,0" VerticalAlignment="Center"
-                             Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+                             Foreground="{DynamicResource Label.Muted.Brush}" />
 
                   <TextBlock x:Name="Caret" Grid.Column="3" Text="&#x25B8;" FontSize="9"
                              Margin="6,0,0,0" VerticalAlignment="Center"
-                             Foreground="{DynamicResource MahApps.Brushes.Gray5}" />
+                             Foreground="{DynamicResource Outline.Subtle.Brush}" />
                 </Grid>
 
                 <Grid Margin="15,3,0,0">
@@ -255,7 +418,7 @@
                           Background="{DynamicResource MahApps.Brushes.Gray10}"
                           BorderBrush="{DynamicResource MahApps.Brushes.Gray8}">
                     <TextBlock x:Name="OperBadgeText" Text="{Binding OperationBadge}" FontSize="9.5"
-                               Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+                               Foreground="{DynamicResource Label.Muted.Brush}" />
                   </Border>
 
                   <Border Grid.Column="1" CornerRadius="2" Padding="4,0" Margin="0,0,5,0"
@@ -263,7 +426,7 @@
                           Background="{DynamicResource MahApps.Brushes.Gray10}"
                           BorderBrush="{DynamicResource MahApps.Brushes.Gray8}">
                     <TextBlock Text="{Binding SourceBadge}" FontSize="9.5"
-                               Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+                               Foreground="{DynamicResource Label.Muted.Brush}" />
                   </Border>
 
                   <!-- §3.5: only the arrow and the requested half wear the pending palette. Two
@@ -273,7 +436,7 @@
                        there is no dangling arrow to hide here. -->
                   <TextBlock Grid.Column="2" FontSize="10" VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis"
-                             Foreground="{DynamicResource MahApps.Brushes.Gray3}"><Run
+                             Foreground="{DynamicResource Label.Muted.Brush}"><Run
                       x:Name="ProcCurrentRun" Text="{Binding CurrentProcedureText, Mode=OneWay}" /> <Run
                       x:Name="ProcRequestedRun" Text="{Binding RequestedProcedureText, Mode=OneWay}"
                       FontWeight="SemiBold" Foreground="{DynamicResource Pending.Brush}" /></TextBlock>
@@ -349,8 +512,10 @@
     <!-- header: status dot, module name, Monitor/Control switch; then endpoint + connect -->
     <Border DockPanel.Dock="Top" Padding="6,6" BorderThickness="0,0,0,1">
       <Border.Style>
-        <!-- §7: the whole header takes the error palette on a fault, not just the dot. Padding and
-             thickness are unchanged, so switching states does not shift the list region. -->
+        <!-- §7: the whole header takes the error palette on a fault, not just the dot — and
+             the same Channel.Free green the "Yours" mode chip uses on a live connection, so a
+             successful connect is exactly as obvious as a failed one. Padding and thickness are
+             unchanged, so switching states does not shift the list region. -->
         <Style TargetType="Border">
           <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Gray10}" />
           <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Gray8}" />
@@ -358,6 +523,10 @@
             <DataTrigger Binding="{Binding IsFaulted}" Value="True">
               <Setter Property="Background" Value="{DynamicResource Error.Background.Brush}" />
               <Setter Property="BorderBrush" Value="{DynamicResource Error.Border.Brush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ConnectionState}" Value="Connected">
+              <Setter Property="Background" Value="{DynamicResource Channel.Free.Background.Brush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource Channel.Free.Border.Brush}" />
             </DataTrigger>
           </Style.Triggers>
         </Style>
@@ -392,38 +561,15 @@
           </Ellipse>
           <TextBlock Text="{Binding ModuleName}" FontWeight="SemiBold" FontSize="11"
                      VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-            <Button Content="Monitor" Command="{Binding DisarmCommand}" Padding="8,2" FontSize="10.5">
-              <Button.Style>
-                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsMonitoring}" Value="True">
-                      <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Accent}" />
-                      <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.Accent}" />
-                      <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.IdealForeground}" />
-                      <Setter Property="FontWeight" Value="SemiBold" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </Button.Style>
-            </Button>
-            <Button Content="Control" Command="{Binding ArmCommand}" Padding="8,2" FontSize="10.5">
-              <Button.Style>
-                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsArmed}" Value="True">
-                      <Setter Property="Background" Value="{DynamicResource Armed.Background.Brush}" />
-                      <Setter Property="BorderBrush" Value="{DynamicResource Armed.Border.Brush}" />
-                      <Setter Property="Foreground" Value="{DynamicResource Armed.Foreground.Brush}" />
-                      <Setter Property="FontWeight" Value="SemiBold" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </Button.Style>
-            </Button>
-          </StackPanel>
+          <UniformGrid DockPanel.Dock="Right" Rows="1">
+            <Button Content="Monitor" Command="{Binding DisarmCommand}" Style="{StaticResource MonitorSegmentStyle}" />
+            <Button Content="Control" Command="{Binding ArmCommand}" Style="{StaticResource ControlSegmentStyle}" />
+          </UniformGrid>
         </DockPanel>
         <DockPanel LastChildFill="True" Margin="0,4,0,0">
+          <!-- Declared before the Connect button so it renders outermost — to the right of Connect. -->
+          <Button DockPanel.Dock="Right" Content="Settings" Click="SettingsButton_Click"
+                  Margin="6,0,0,0" Padding="8,2" FontSize="10.5" />
           <!-- §7: an MTP declaring no OPC UA server gets no button at all, not a disabled one. -->
           <Button DockPanel.Dock="Right" Content="{Binding ConnectionButtonText}"
                   Command="{Binding ConnectionCommand}" Padding="8,2" FontSize="10.5"
@@ -434,27 +580,9 @@
                                  Converter={StaticResource CountGreaterThanOneToVisibility}}" />
           <TextBlock Text="{Binding EndpointUrlText}" FontFamily="Consolas" FontSize="10"
                      TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                     Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+                     Foreground="{DynamicResource Label.Muted.Brush}" />
         </DockPanel>
       </StackPanel>
-    </Border>
-
-    <!-- mode bar -->
-    <Border DockPanel.Dock="Top" Padding="8,3"
-            Background="{DynamicResource Armed.Background.Brush}"
-            BorderBrush="{DynamicResource Armed.Border.Brush}" BorderThickness="0,0,0,1"
-            Visibility="{Binding IsArmed, Converter={StaticResource BoolToVisibility}}">
-      <TextBlock Text="&#x26A0; Control armed. Commands will reach the PEA." FontSize="10.5"
-                 TextWrapping="Wrap"
-                 FontWeight="SemiBold" Foreground="{DynamicResource Armed.Foreground.Brush}" />
-    </Border>
-    <Border DockPanel.Dock="Top" Padding="8,3"
-            Background="{DynamicResource MahApps.Brushes.Gray10}"
-            BorderBrush="{DynamicResource MahApps.Brushes.Gray8}" BorderThickness="0,0,0,1"
-            Visibility="{Binding IsMonitoring, Converter={StaticResource BoolToVisibility}}">
-      <TextBlock Text="Read-only. Switch to Control to issue commands." FontSize="10.5"
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
     </Border>
 
     <!-- the failure reason (§7). Collapsed unless the controller has one to report. -->
@@ -482,7 +610,7 @@
     <Border DockPanel.Dock="Bottom" Padding="8,3"
             BorderBrush="{DynamicResource MahApps.Brushes.Gray8}" BorderThickness="0,1,0,0">
       <TextBlock Text="{Binding ServiceCountText}" FontSize="10"
-                 Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+                 Foreground="{DynamicResource Label.Muted.Brush}" />
     </Border>
 
     <!-- the only scrolling region -->
@@ -505,7 +633,7 @@
           </StackPanel.Style>
 
           <TextBlock Text="{Binding EmptyStateText}" FontSize="10.5" TextWrapping="Wrap"
-                     Foreground="{DynamicResource MahApps.Brushes.Gray3}" />
+                     Foreground="{DynamicResource Label.Muted.Brush}" />
 
           <TextBlock Margin="0,6,0,0" FontSize="10.5" TextWrapping="Wrap"
                      Visibility="{Binding ShowOpenMtpLink, Converter={StaticResource BoolToVisibility}}">

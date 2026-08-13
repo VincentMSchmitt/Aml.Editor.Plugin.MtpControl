@@ -35,7 +35,6 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
     private bool _startInMonitorMode;
     private bool _confirmDisruptiveCommands;
-    private bool _writeEndpointToMtp;
     private string? _errorText;
 
     private string _endpointUrl;
@@ -87,7 +86,6 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
         _startInMonitorMode = _loaded.StartInMonitorMode;
         _confirmDisruptiveCommands = _loaded.ConfirmDisruptiveCommands;
-        _writeEndpointToMtp = _loaded.WriteEndpointToMtp;
 
         // Shown to the user (may already reflect an active session override); kept separate from
         // _mtpEndpoint.Url above and snapshotted here so the reconnect-required check in SaveAsync
@@ -128,7 +126,7 @@ public sealed class SettingsWindowViewModel : ViewModelBase
         DiscoveredPolicies = [];
         DiscoverCommand = new AsyncRelayCommand(DiscoverAsync, onError: ex => ErrorText = ex.Message);
 
-        ResetEndpointCommand = new RelayCommand(() => EndpointUrl = _mtpEndpoint.Url);
+        ResetEndpointCommand = new RelayCommand(() => EndpointUrl = _mtpEndpoint.Url, CanResetEndpoint);
 
         var trustStore = new CertificateTrustStore(PkiPaths.Default);
         CertificatesTab = new CertificateManagerViewModel(trustStore);
@@ -160,12 +158,6 @@ public sealed class SettingsWindowViewModel : ViewModelBase
         set => SetField(ref _confirmDisruptiveCommands, value);
     }
 
-    public bool WriteEndpointToMtp
-    {
-        get => _writeEndpointToMtp;
-        set { if (SetField(ref _writeEndpointToMtp, value)) ApplyToMtpCommand.RaiseCanExecuteChanged(); }
-    }
-
     public string? ErrorText
     {
         get => _errorText;
@@ -177,7 +169,12 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     public string EndpointUrl
     {
         get => _endpointUrl;
-        set { if (SetField(ref _endpointUrl, value)) ApplyToMtpCommand.RaiseCanExecuteChanged(); }
+        set
+        {
+            if (!SetField(ref _endpointUrl, value)) return;
+            ApplyToMtpCommand.RaiseCanExecuteChanged();
+            ResetEndpointCommand.RaiseCanExecuteChanged();
+        }
     }
     public string SessionName { get => _sessionName; set => SetField(ref _sessionName, value); }
     public string ApplicationName { get => _applicationName; set => SetField(ref _applicationName, value); }
@@ -192,7 +189,11 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     public bool ShowRepack => _controller.Source is MtpSource.Container && _controller.IsContainerOutOfDate;
 
     private bool CanApplyToMtp() =>
-        WriteEndpointToMtp && !string.IsNullOrWhiteSpace(EndpointUrl) && EndpointUrl != _mtpEndpoint.Url;
+        !string.IsNullOrWhiteSpace(EndpointUrl) && EndpointUrl != _mtpEndpoint.Url;
+
+    /// <summary>Resetting is only meaningful while the edited URL still differs from the one
+    /// declared in the open document — same baseline <see cref="CanApplyToMtp"/> compares against.</summary>
+    private bool CanResetEndpoint() => EndpointUrl != _mtpEndpoint.Url;
 
     private bool CanRepack() => ShowRepack;
 
@@ -207,6 +208,7 @@ public sealed class SettingsWindowViewModel : ViewModelBase
         _clearLastSavedManifestPath();
         OnPropertyChanged(nameof(ShowRepack));
         ApplyToMtpCommand.RaiseCanExecuteChanged();
+        ResetEndpointCommand.RaiseCanExecuteChanged();
         RepackCommand.RaiseCanExecuteChanged();
     }
 
@@ -388,7 +390,6 @@ public sealed class SettingsWindowViewModel : ViewModelBase
         {
             StartInMonitorMode = StartInMonitorMode,
             ConfirmDisruptiveCommands = ConfirmDisruptiveCommands,
-            WriteEndpointToMtp = WriteEndpointToMtp,
             SecurityMode = SecurityMode,
             SecurityPolicyUri = SecurityPolicyUri,
             Identity = Identity,

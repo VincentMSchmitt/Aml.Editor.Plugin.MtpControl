@@ -30,8 +30,10 @@
                 <StackPanel Margin="8">
                     <TextBlock Text="Endpoint URL" FontWeight="Bold" Margin="0,4,0,2" />
                     <DockPanel Margin="0,0,0,4">
-                        <Button DockPanel.Dock="Right" Content="Reset to MTP value"
+                        <Button DockPanel.Dock="Right" Content="Reset from MTP"
                                 Command="{Binding ResetEndpointCommand}" Padding="6,2" Margin="6,0,0,0" />
+                        <Button DockPanel.Dock="Right" Content="Write to MTP"
+                                Command="{Binding ApplyToMtpCommand}" Padding="6,2" Margin="6,0,0,0" />
                         <TextBox Text="{Binding EndpointUrl, UpdateSourceTrigger=PropertyChanged}" />
                     </DockPanel>
                     <TextBlock Text="Session name" FontWeight="Bold" Margin="0,4,0,2" />
@@ -41,8 +43,6 @@
                     <TextBlock Text="Session timeout (seconds)" FontWeight="Bold" Margin="0,4,0,2" />
                     <TextBox Text="{Binding SessionTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" Width="80"
                              HorizontalAlignment="Left" />
-                    <Button Content="Apply to MTP" Command="{Binding ApplyToMtpCommand}" Padding="6,2"
-                            HorizontalAlignment="Left" Margin="0,8,0,4" />
                     <Button Content="Repack container…" Command="{Binding RepackCommand}" Padding="6,2"
                             HorizontalAlignment="Left" Margin="0,0,0,4"
                             Visibility="{Binding ShowRepack, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -228,8 +228,6 @@
                     <CheckBox Content="Start in Monitor mode" IsChecked="{Binding StartInMonitorMode}" Margin="0,4" />
                     <CheckBox Content="Confirm before disruptive commands (Stop/Abort/Hold)"
                               IsChecked="{Binding ConfirmDisruptiveCommands}" Margin="0,4" />
-                    <CheckBox Content="Write edited endpoint back to the MTP"
-                              IsChecked="{Binding WriteEndpointToMtp}" Margin="0,4" />
                 </StackPanel>
             </TabItem>
         </TabControl>

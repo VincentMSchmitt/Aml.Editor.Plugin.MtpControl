@@ -142,7 +142,15 @@ public sealed class PeaPanelViewModel : ViewModelBase
     /// <summary>Session-scoped override of the MTP's declared endpoint URL, edited via the Settings
     /// window's Connection tab (design spec §6.3) — the write-back into the MTP file itself is
     /// deferred to phase 8.</summary>
-    public string? EndpointUrlOverride { get => _endpointUrlOverride; set => SetField(ref _endpointUrlOverride, value); }
+    public string? EndpointUrlOverride
+    {
+        get => _endpointUrlOverride;
+        set
+        {
+            if (!SetField(ref _endpointUrlOverride, value)) return;
+            OnPropertyChanged(nameof(EndpointUrlText));
+        }
+    }
 
     /// <summary>The header's single primary button (spec §2.1) — Connect, Disconnect or Retry
     /// depending on <see cref="PeaController.State"/>.</summary>
