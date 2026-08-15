@@ -19,7 +19,7 @@ namespace Aml.Editor.Plugin.MtpControl;
 /// sibling MtpVerification plugin's proven convention; see this plan's "Established facts".
 /// </summary>
 public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotifyAMLDocumentSaved,
-    IEditorCommanding, ISupportsThemes, IToolBarIntegration
+    IEditorCommanding, ISupportsThemes, IToolBarIntegration, ISupportsSelection
 {
     private readonly PeaPanelViewModel _viewModel;
 
@@ -70,6 +70,23 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     /// <summary>Backs the "Settings" menu command — see <see cref="_openMtpFileCommand"/>.</summary>
     private readonly Aml.Editor.Plugin.MtpControl.Commands.RelayCommand _settingsCommand;
 
+    /// <summary>Set by <see cref="ServiceRow_PreviewDown"/> when the mouse-<em>down</em> that opens
+    /// this click reports <c>ClickCount == 2</c>, and consumed (and always reset) by the next
+    /// <see cref="ServiceRow_Click"/>. <c>ClickCount</c> is unambiguously carried on the down event;
+    /// on the up event it depends on the <c>MouseDevice</c> propagating the field, which is not safe
+    /// to assume — both reference plugins in this workspace bind their row gesture to Down for
+    /// exactly that reason. The up handler stays where it is (changing it would change single-click
+    /// behaviour), so this flag is the belt to its braces.</summary>
+    private bool _serviceRowDoubleClickPending;
+
+    /// <summary>The <c>RefId</c> the previous single click acted on. The first click of a pair
+    /// toggles the row, which raises <c>ExpandRequested</c> → <c>ExpandIntoViewBehavior.BringIntoView</c>
+    /// → a deferred <c>ScrollToVerticalOffset</c> that moves the clicked row to the top of the
+    /// viewport — in the gap *before* the second click. The second mouse-up is therefore delivered
+    /// to whatever row is under the cursor by then, which is usually not the one the user aimed at,
+    /// so the jump resolves this remembered id rather than the sender's row.</summary>
+    private string? _lastClickedServiceRefId;
+
     /// <summary>Backs <see cref="ToolBarCommands"/> — built once in the constructor because the
     /// host reads the property whenever it rebuilds the toolbar, and a fresh list each time would
     /// hand it new <see cref="PluginCommand"/> instances with no <c>CanExecute</c> subscribers.</summary>
@@ -89,6 +106,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
 
         var scrollBehavior = new Behaviors.ExpandIntoViewBehavior(ServiceScroller, ServiceList);
         _viewModel.ExpandRequested += (_, refId) => scrollBehavior.BringIntoView(refId);
+        _viewModel.SelectInTreeRequested += (_, refId) => SelectServiceInEditor(refId);
 
         _openMtpFileCommand = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(OpenMtpFile, () => IsActive);
         _settingsCommand = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(() => OpenSettings(), () => IsActive);
@@ -202,6 +220,24 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     public override DockPositionEnum InitialDockPosition => DockPositionEnum.DockRight;
 
     public CommandExecution EditorCommand { get; set; } = null!;
+
+    /// <summary>
+    /// <c>ISupportsSelection</c>. The host subscribes on activation and selects the element in its
+    /// own tree. It compares <c>e.SelectedElement.CAEXDocument()</c> against the document it is
+    /// showing and drops a mismatch **in silence**, which is why availability is decided before the
+    /// gesture is offered rather than after (spec 2026-08-15 §1, §6).
+    /// </summary>
+    public event EventHandler<SelectionEventArgs>? Selected;
+
+    /// <summary>Raises <see cref="Selected"/> for a service row, if its element can be resolved.
+    /// A null <see cref="Selected"/> (no host subscribed — the sandbox, a unit run) makes this a
+    /// no-op, which is the correct behaviour, not a swallowed error.</summary>
+    private void SelectServiceInEditor(string refId)
+    {
+        if (_viewModel.TryGetServiceElement(refId) is not { } element) return;
+
+        Selected?.Invoke(this, new ExtendedSelectionEventArgs(element) { Select = true, Expand = true });
+    }
 
     public override void ChangeAMLFilePath(string amlFilePath)
     {
@@ -373,14 +409,48 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
                 MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
-    /// <summary>The whole two-line row is the expand toggle (spec §2.2). Routed through the view
-    /// model rather than flipping <c>IsExpanded</c> here, because single-expand and the one-shot
-    /// <see cref="PeaPanelViewModel.ExpandRequested"/> that Task 7's scroll behaviour listens for
-    /// both belong to <see cref="PeaPanelViewModel.ToggleExpanded"/> (spec §6.4).</summary>
+    /// <summary>Records a double-click on the mouse-down event, where <c>ClickCount</c> is
+    /// reliable. Deliberately does nothing else: the toggle stays on the up event.</summary>
+    private void ServiceRow_PreviewDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2) _serviceRowDoubleClickPending = true;
+    }
+
+    /// <summary>
+    /// Single click toggles the row (spec §2.2). A double-click *skips* the second toggle and jumps
+    /// to the element instead: the first click of the pair has already toggled the row, so toggling
+    /// again would visibly collapse and reopen it under the cursor. With the setting off, a
+    /// double-click is just two ordinary toggles, exactly as before this feature.
+    /// <para>Three hazards are handled here. (1) The jump goes through the row's own
+    /// <c>SelectInTreeCommand</c>, not <see cref="SelectServiceInEditor"/> directly, so this gesture
+    /// and the context menu share one availability gate and cannot diverge — calling the private
+    /// method would raise <c>Selected</c> even when the panel holds its own re-parse, which the host
+    /// drops in silence (spec §6). (2) <c>ClickCount</c> on the *up* event is not guaranteed, hence
+    /// <see cref="_serviceRowDoubleClickPending"/>. (3) The list can scroll between the two clicks,
+    /// hence <see cref="_lastClickedServiceRefId"/>.</para>
+    /// </summary>
     private void ServiceRow_Click(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: ServiceRowViewModel row })
-            _viewModel.ToggleExpanded(row);
+        var wasDoubleClick = _serviceRowDoubleClickPending || e.ClickCount == 2;
+        _serviceRowDoubleClickPending = false; // consumed on every path, so it can never leak forward
+
+        if (sender is not FrameworkElement { DataContext: ServiceRowViewModel row }) return;
+
+        if (wasDoubleClick && _viewModel.SelectInTreeOnDoubleClick)
+        {
+            // Resolve the row the *first* click acted on; the sender is only the fallback for a
+            // double-click with no remembered first click (a stray ClickCount == 2 on the first
+            // mouse-up this panel ever sees).
+            var target = _lastClickedServiceRefId is { } refId
+                ? _viewModel.Services.FirstOrDefault(r => r.RefId == refId) ?? row
+                : row;
+
+            if (target.SelectInTreeCommand.CanExecute(null)) target.SelectInTreeCommand.Execute(null);
+            return;
+        }
+
+        _lastClickedServiceRefId = row.RefId;
+        _viewModel.ToggleExpanded(row);
     }
 
     /// <summary>The header's Settings button — see <see cref="OpenSettings"/>.</summary>

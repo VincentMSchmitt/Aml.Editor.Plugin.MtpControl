@@ -9,7 +9,7 @@
     <AssemblyName>Aml.Editor.Plugin.MtpControl</AssemblyName>
     <RootNamespace>Aml.Editor.Plugin.MtpControl</RootNamespace>
     <PackageId>Aml.Editor.Plugin.MtpControl</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Title>MTP Control</Title>
     <PackageTags>AMLEditor; AMLEditorPlugin.Net; AutomationML; MTP; OPC UA</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

@@ -377,3 +377,41 @@ is a pack-URI lookup that only resolves inside the real editor process.
 4. Before the plugin is activated (or after terminating it), confirm the toolbar button is disabled
    — it shares `_openMtpFileCommand`'s `IsActive` gate with the menu entry.
 5. Confirm the button survives a theme change (editor Options > theme) without losing its icon.
+
+## Show a service in the AML tree (spec 2026-08-15)
+
+`ISupportsSelection` cannot be exercised by the Core suite, and the open-source sandbox host's
+`Select` implementation is not the editor's — these steps need the **real AML Editor**. Run against
+the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded.
+
+1. Open `Bohrmodul_new.aml` through the editor's own File > Open. Right-click a service row and
+   confirm a single **Show in AML tree** menu item appears, enabled.
+2. Click it. Confirm the editor's tree scrolls to the matching `Service` element, expands it and
+   highlights it — expanded, not merely selected out of view (that would mean `Expand` was lost).
+3. Confirm the highlighted element is the one in the **service aspect InstanceHierarchy** (its
+   children are the procedures), not the `ServiceControl` under `CommunicationSet/InstanceList`.
+4. Collapse the row first, then double-click it. Confirm the tree jumps **and** that the row is
+   **expanded and stays expanded** afterwards. Judge the end state, not the number of toggles — a
+   collapse-and-reopen inside one frame is not observable, whereas a row that ends up collapsed
+   means the second click toggled it again.
+5. Open a document through the editor's own **File > Open** (not "Open MTP file"), then right-click
+   a service row. The menu item must be **enabled**. If it is disabled with "The editor is not
+   showing this document, so its tree cannot be pointed at it.", the host's duplicate
+   `ChangeAMLFilePath` call is still downgrading the live document to a private re-parse — the
+   feature's main path is broken even though the container path in step 8 works.
+6. Open Settings > Behaviour, uncheck **Double-click a service to show it in the AML tree**, Save.
+   Double-click a row again: it must only expand/collapse, with no jump. The context-menu item must
+   still work — the setting governs the double-click only.
+7. Re-check the setting and confirm the double-click jump returns without restarting the editor
+   (the setting is read at click time, not cached at startup).
+8. Open a container with **Open MTP file** (not File > Open) and repeat step 2. This is the case
+   where the source is a container but the document is still the editor's live instance — the menu
+   item must be **enabled** and the jump must work.
+9. Load a second, different MTP over the first and confirm the rows of the new document jump to
+   elements of the *new* document (no stale ids surviving the swap).
+10. Expand a service row, then use the context menu on a *different, collapsed* row. Confirm the
+    jump happens without changing which row is expanded — the menu is not a click on the row.
+11. Connect and arm Control, then use both gestures. Confirm selection still works and that nothing
+    is written to the PEA — this is a read-only navigation gesture and must stay one.
+12. Repeat step 2 in light and dark theme (this project's theme-toggle convention); the menu item
+    must render legibly in both.

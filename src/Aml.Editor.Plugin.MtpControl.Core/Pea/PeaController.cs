@@ -54,6 +54,31 @@ public sealed class PeaController : IAsyncDisposable
 
     public MtpSource? Source { get; private set; }
 
+    /// <summary>
+    /// True when the <see cref="CAEXDocument"/> currently loaded is the editor's own live
+    /// instance rather than a copy this plugin parsed itself. Deliberately not derivable from
+    /// <see cref="Source"/>: a picked container also ends up on the editor's live document,
+    /// because the container route hands the extracted AML to <c>OpenCAEXFile</c> and takes the
+    /// instance back from the host's <c>DocumentLoaded</c> callback. Only the
+    /// <c>CAEXDocument.LoadFromFile</c> fallback in <c>PeaPanelViewModel</c> produces a private
+    /// parse, and the default of <c>false</c> covers it without a branch (spec 2026-08-15 §3).
+    /// </summary>
+    public bool IsEditorDocument { get; private set; }
+
+    /// <summary>
+    /// The CAEX element a service row was extracted from, resolved against the document loaded
+    /// right now — never a reference captured at extraction time. Null when nothing is loaded, the
+    /// <paramref name="refId"/> names no service, the service carries no element id, or the
+    /// document no longer contains it.
+    /// </summary>
+    public InternalElementType? TryGetServiceElement(string refId)
+    {
+        if (_document is null || Model is null) return null;
+
+        var service = Model.Services.FirstOrDefault(s => s.RefId == refId);
+        return service is null ? null : ServiceElementLocator.Find(_document, service.ElementId);
+    }
+
     public bool IsContainerOutOfDate { get; private set; }
 
     public ArmedState Armed { get; private set; }
@@ -101,7 +126,7 @@ public sealed class PeaController : IAsyncDisposable
 
     public event EventHandler? Changed;
 
-    public void LoadDocument(CAEXDocument document, MtpSource? source = null)
+    public void LoadDocument(CAEXDocument document, MtpSource? source = null, bool isEditorDocument = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         Disarm();
@@ -111,6 +136,7 @@ public sealed class PeaController : IAsyncDisposable
         _routing.Clear();
         _document = document;
         Source = source;
+        IsEditorDocument = isEditorDocument;
         IsContainerOutOfDate = false;
         _lastWrittenEndpointUrl = null;
         ConnectedEndpointUrl = null;
@@ -142,6 +168,7 @@ public sealed class PeaController : IAsyncDisposable
         _routing.Clear();
         _document = null;
         Source = null;
+        IsEditorDocument = false;
         IsContainerOutOfDate = false;
         _lastWrittenEndpointUrl = null;
         ConnectedEndpointUrl = null;

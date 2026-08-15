@@ -1,3 +1,4 @@
+using Aml.Editor.Plugin.MtpControl.Commands;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
@@ -13,13 +14,36 @@ public sealed class ServiceRowViewModel : ViewModelBase
 {
     private ServiceRowView _view;
     private bool _isExpanded;
+    private readonly Func<ServiceRowViewModel, string?> _selectInTreeUnavailableReason;
 
-    public ServiceRowViewModel(ServiceModel service, ServiceSnapshot snapshot)
+    public ServiceRowViewModel(
+        ServiceModel service,
+        ServiceSnapshot snapshot,
+        Action<ServiceRowViewModel> selectInTree,
+        Func<ServiceRowViewModel, string?> selectInTreeUnavailableReason)
     {
+        // Guarded here rather than at first use: both delegates are only ever invoked from a click
+        // or a CanExecute query, so a null would otherwise surface as an NRE long after the
+        // construction site that got it wrong.
+        ArgumentNullException.ThrowIfNull(selectInTree);
+        ArgumentNullException.ThrowIfNull(selectInTreeUnavailableReason);
+
         RefId = service.RefId;
         DisplayName = service.DisplayName;
+        _selectInTreeUnavailableReason = selectInTreeUnavailableReason;
+        SelectInTreeCommand = new RelayCommand(
+            () => selectInTree(this),
+            () => _selectInTreeUnavailableReason(this) is null);
         _view = ServiceRowProjection.Project(service, snapshot);
     }
+
+    /// <summary>"Show in AML tree" (spec 2026-08-15 §4.2). Disabled exactly when
+    /// <see cref="SelectInTreeUnavailableReason"/> has something to say.</summary>
+    public RelayCommand SelectInTreeCommand { get; }
+
+    /// <summary>Why the jump cannot be made, or null when it can. Bound to the menu item's tooltip,
+    /// which is why it is a sentence rather than a code.</summary>
+    public string? SelectInTreeUnavailableReason => _selectInTreeUnavailableReason(this);
 
     public string RefId { get; }
     public string DisplayName { get; }
@@ -55,5 +79,12 @@ public sealed class ServiceRowViewModel : ViewModelBase
         OnPropertyChanged(nameof(SourceBadge));
         OnPropertyChanged(nameof(CurrentProcedureText));
         OnPropertyChanged(nameof(RequestedProcedureText));
+
+        // Rows are updated in place for a RefId the panel already has (PeaPanelViewModel only
+        // *creates* rows for new ids), so a document swap that keeps the same service ids would
+        // otherwise leave the previous verdict standing. RelayCommand raises only its own
+        // CanExecuteChanged — CommandManager will not requery it for us.
+        OnPropertyChanged(nameof(SelectInTreeUnavailableReason));
+        SelectInTreeCommand.RaiseCanExecuteChanged();
     }
 }

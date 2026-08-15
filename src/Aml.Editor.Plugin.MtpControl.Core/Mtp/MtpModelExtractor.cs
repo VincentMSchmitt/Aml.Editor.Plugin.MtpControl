@@ -105,6 +105,7 @@ public static class MtpModelExtractor
 
                 return new ServiceModel(
                     ElementName: serviceName,
+                    ElementId: service.ID ?? string.Empty,
                     RefId: refId,
                     TagName: instance?.Attribute["TagName"]?.Value,
                     TagDescription: instance?.Attribute["TagDescription"]?.Value,

@@ -70,6 +70,7 @@ public class NodeResolutionTests
     {
         var withoutTag = new ServiceModel(
             ElementName: "MTP_GVL_MoveX_Axis",
+            ElementId: "irrelevant",
             RefId: "irrelevant",
             TagName: "   ",
             TagDescription: null,

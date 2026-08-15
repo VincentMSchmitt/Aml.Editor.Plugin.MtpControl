@@ -35,6 +35,7 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
     private bool _startInMonitorMode;
     private bool _confirmDisruptiveCommands;
+    private bool _selectInTreeOnDoubleClick;
     private string? _errorText;
 
     private string _endpointUrl;
@@ -86,6 +87,7 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
         _startInMonitorMode = _loaded.StartInMonitorMode;
         _confirmDisruptiveCommands = _loaded.ConfirmDisruptiveCommands;
+        _selectInTreeOnDoubleClick = _loaded.SelectInTreeOnDoubleClick;
 
         // Shown to the user (may already reflect an active session override); kept separate from
         // _mtpEndpoint.Url above and snapshotted here so the reconnect-required check in SaveAsync
@@ -156,6 +158,12 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     {
         get => _confirmDisruptiveCommands;
         set => SetField(ref _confirmDisruptiveCommands, value);
+    }
+
+    public bool SelectInTreeOnDoubleClick
+    {
+        get => _selectInTreeOnDoubleClick;
+        set => SetField(ref _selectInTreeOnDoubleClick, value);
     }
 
     public string? ErrorText
@@ -390,6 +398,7 @@ public sealed class SettingsWindowViewModel : ViewModelBase
         {
             StartInMonitorMode = StartInMonitorMode,
             ConfirmDisruptiveCommands = ConfirmDisruptiveCommands,
+            SelectInTreeOnDoubleClick = SelectInTreeOnDoubleClick,
             SecurityMode = SecurityMode,
             SecurityPolicyUri = SecurityPolicyUri,
             Identity = Identity,

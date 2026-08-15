@@ -44,6 +44,23 @@ public sealed class PeaPanelViewModel : ViewModelBase
     private string? _endpointUrlOverride;
     private string? _lastSavedManifestPath;
 
+    /// <summary>The AML path the controller's current document was loaded from, or null when no
+    /// document is loaded. Only <see cref="OnDocumentPathChangedSafeAsync"/> writes it, and only
+    /// for a load it actually performed — it is the memory that lets the duplicate
+    /// <c>ChangeAMLFilePath</c> call the host makes per open be recognised and skipped.</summary>
+    private string? _loadedAmlPath;
+
+    /// <summary>Memoized "why can this row not be shown in the tree" verdicts, keyed by
+    /// <c>RefId</c>. The verdict is a fact about the *document* — whether it is the editor's live
+    /// instance and whether it still contains the service's element — so it can only change when
+    /// the document does, and the memo is cleared exactly there
+    /// (<see cref="OnDocumentPathChangedSafeAsync"/> on a real load,
+    /// <see cref="OnDocumentClosedSafeAsync"/> on a close). Computing it fresh would run a full
+    /// <c>InstanceHierarchy</c>/<c>Descendants</c> scan per row on every panel refresh, and
+    /// <see cref="Refresh"/> runs once per monitored-item value change on the UI thread, back-pressuring
+    /// the OPC UA callback thread through its blocking <c>Dispatcher.Invoke</c>.</summary>
+    private readonly Dictionary<string, string?> _selectInTreeReasonMemo = new();
+
     /// <summary>The controller state as of the previous <see cref="UpdateServiceRows"/> call, kept
     /// only to detect the Connected → not-Connected edge (see its use there). Null before the
     /// first <see cref="Refresh"/>, which never reads as "was Connected."</summary>
@@ -112,6 +129,41 @@ public sealed class PeaPanelViewModel : ViewModelBase
 
     /// <summary>Raised only when the user clicks a row, never on a refresh — see spec §6.4.</summary>
     public event EventHandler<string>? ExpandRequested;
+
+    /// <summary>Raised when a row asks for its service to be shown in the editor's tree; the
+    /// payload is the row's RefId. <see cref="PluginView"/> owns the contract's
+    /// <c>ISupportsSelection</c> event — the panel deliberately knows nothing about it.</summary>
+    public event EventHandler<string>? SelectInTreeRequested;
+
+    /// <summary>Read fresh on every click, exactly as <see cref="ConfirmDisruptiveCommand"/> reads
+    /// its own setting, so the Settings checkbox takes effect the moment Save is pressed.</summary>
+    public bool SelectInTreeOnDoubleClick => _settingsStore.Load().SelectInTreeOnDoubleClick;
+
+    public InternalElementType? TryGetServiceElement(string refId) =>
+        _controller.TryGetServiceElement(refId);
+
+    private void SelectInTree(ServiceRowViewModel row) =>
+        SelectInTreeRequested?.Invoke(this, row.RefId);
+
+    /// <summary>The availability verdict behind the row's command and its tooltip. Memoized per
+    /// <c>RefId</c> in <see cref="_selectInTreeReasonMemo"/>: the answer can only change when the
+    /// document changes, whereas this is asked on every <see cref="Refresh"/> — once per PLC value
+    /// tick — by both <c>CanExecute</c> and the property getter. The resolve on the *click* path
+    /// (<see cref="TryGetServiceElement"/>) stays un-memoized: spec §3 requires it to run against
+    /// the document as it stands at that moment.</summary>
+    private string? SelectInTreeUnavailableReason(ServiceRowViewModel row)
+    {
+        if (_selectInTreeReasonMemo.TryGetValue(row.RefId, out var memoized)) return memoized;
+
+        var reason = !_controller.IsEditorDocument
+            ? "The editor is not showing this document, so its tree cannot be pointed at it."
+            : _controller.TryGetServiceElement(row.RefId) is null
+                ? "This service's element is not in the document the editor has open."
+                : null;
+
+        _selectInTreeReasonMemo[row.RefId] = reason;
+        return reason;
+    }
 
     /// <summary>Bound to the row's click. Clicking the open row closes it.</summary>
     public void ToggleExpanded(ServiceRowViewModel row)
@@ -314,11 +366,31 @@ public sealed class PeaPanelViewModel : ViewModelBase
     {
         try
         {
+            // The host calls ChangeAMLFilePath *twice* per open (see PluginView's field docs,
+            // confirmed against the real editor), and only the first of the pair carries the live
+            // CAEXDocument — DocumentLoaded's capture is consumed and nulled by that first call.
+            // Reloading on the second one would therefore re-parse ~1 MB of XML from disk for
+            // nothing *and*, far worse, replace the editor's live instance with a private parse,
+            // setting IsEditorDocument = false and permanently disabling selection on the ordinary
+            // File > Open path. Recognise that second call — same path, no live document, and the
+            // controller already holding a live editor document for it — and skip it, keeping the
+            // side effect a real load would have had.
+            if (liveDocument is null
+                && string.Equals(amlFilePath, _loadedAmlPath, StringComparison.OrdinalIgnoreCase)
+                && _controller.Model is not null
+                && _controller.IsEditorDocument)
+            {
+                _lastSavedManifestPath = null;
+                return;
+            }
+
             if (_controller.State is PeaControllerState.Connected or PeaControllerState.Connecting)
                 await _controller.DisconnectAsync(CancellationToken.None);
 
             var document = liveDocument ?? CAEXDocument.LoadFromFile(amlFilePath);
-            _controller.LoadDocument(document, source);
+            _controller.LoadDocument(document, source, isEditorDocument: liveDocument is not null);
+            _selectInTreeReasonMemo.Clear();
+            _loadedAmlPath = amlFilePath;
             _lastSavedManifestPath = null;
         }
         catch (Exception ex)
@@ -334,6 +406,8 @@ public sealed class PeaPanelViewModel : ViewModelBase
             if (_controller.State is PeaControllerState.Connected or PeaControllerState.Connecting)
                 await _controller.DisconnectAsync(CancellationToken.None);
             _controller.UnloadDocument();
+            _selectInTreeReasonMemo.Clear();
+            _loadedAmlPath = null;
             _lastSavedManifestPath = null;
         }
         catch (Exception ex)
@@ -459,7 +533,8 @@ public sealed class PeaPanelViewModel : ViewModelBase
             if (existing is not null)
                 existing.UpdateSnapshot(service, serviceSnapshot);
             else
-                Services.Add(new ServiceRowViewModel(service, serviceSnapshot));
+                Services.Add(new ServiceRowViewModel(
+                    service, serviceSnapshot, SelectInTree, SelectInTreeUnavailableReason));
         }
 
         for (var i = Services.Count - 1; i >= 0; i--)

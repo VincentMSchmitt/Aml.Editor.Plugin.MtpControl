@@ -23,6 +23,7 @@ public class PluginSettingsTests : IDisposable
 
         Assert.True(settings.StartInMonitorMode);
         Assert.True(settings.ConfirmDisruptiveCommands);
+        Assert.True(settings.SelectInTreeOnDoubleClick);
 
         Assert.Equal(MessageSecurityMode.None, settings.SecurityMode);
         Assert.Equal(SecurityPolicies.None, settings.SecurityPolicyUri);
@@ -97,5 +98,14 @@ public class PluginSettingsTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(1), reloaded.RetryInitialDelay);
         Assert.Equal(TimeSpan.FromSeconds(30), reloaded.RetryMaxDelay);
         Assert.Equal(TimeSpan.FromSeconds(20), reloaded.RetryAttemptTimeout);
+    }
+
+    [Fact]
+    public void The_double_click_selection_setting_survives_a_round_trip()
+    {
+        var store = new JsonSettingsStore<PluginSettings>(FilePath);
+        store.Save(new PluginSettings { SelectInTreeOnDoubleClick = false });
+
+        Assert.False(new JsonSettingsStore<PluginSettings>(FilePath).Load().SelectInTreeOnDoubleClick);
     }
 }

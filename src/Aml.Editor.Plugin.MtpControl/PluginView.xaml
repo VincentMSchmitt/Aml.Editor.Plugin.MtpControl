@@ -372,7 +372,23 @@
             <Border x:Name="RowHit" Background="Transparent" Cursor="Hand"
                     BorderThickness="3,0,0,0" BorderBrush="Transparent"
                     Padding="5,6,8,6"
+                    PreviewMouseLeftButtonDown="ServiceRow_PreviewDown"
                     MouseLeftButtonUp="ServiceRow_Click">
+              <Border.ContextMenu>
+                <!-- A ContextMenu is not in the row's visual tree, so it cannot reach the row's
+                     DataContext by an ancestor walk; PlacementTarget is the RowHit border, whose
+                     DataContext is the ServiceRowViewModel. ShowOnDisabled is load-bearing: the
+                     tooltip exists to explain a *disabled* item, and WPF hides tooltips on
+                     disabled elements by default. -->
+                <ContextMenu>
+                  <MenuItem Header="Show in AML tree"
+                            Command="{Binding PlacementTarget.DataContext.SelectInTreeCommand,
+                                              RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            ToolTip="{Binding PlacementTarget.DataContext.SelectInTreeUnavailableReason,
+                                              RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            ToolTipService.ShowOnDisabled="True" />
+                </ContextMenu>
+              </Border.ContextMenu>
               <StackPanel x:Name="RowLines">
 
                 <Grid>

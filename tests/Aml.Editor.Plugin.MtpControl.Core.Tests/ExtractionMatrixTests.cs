@@ -68,6 +68,27 @@ public class ExtractionMatrixTests
         Assert.False(string.IsNullOrWhiteSpace(result.Value!.ModuleName), $"{file} has no module name");
     }
 
+    /// <summary>
+    /// Selection (spec 2026-08-15) resolves a row back to its CAEX element by this id. Asserted as
+    /// "present", not against literal ids: the ids are vendor GUIDs, and transcribing sixteen
+    /// fixtures' worth of them into the test would record the files rather than the behaviour.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void Every_extracted_service_carries_its_element_id(
+        string file, int services, int procedures, int nodes, string endpoints)
+    {
+        _ = services; _ = procedures; _ = nodes; _ = endpoints;
+
+        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file)).Value!;
+
+        foreach (var service in model.Services)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(service.ElementId),
+                $"{file}: service '{service.ElementName}' has no element id");
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Fixtures))]
     public void Non_conformant_fixtures_explain_themselves(

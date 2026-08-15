@@ -228,6 +228,8 @@
                     <CheckBox Content="Start in Monitor mode" IsChecked="{Binding StartInMonitorMode}" Margin="0,4" />
                     <CheckBox Content="Confirm before disruptive commands (Stop/Abort/Hold)"
                               IsChecked="{Binding ConfirmDisruptiveCommands}" Margin="0,4" />
+                    <CheckBox Content="Double-click a service to show it in the AML tree"
+                              IsChecked="{Binding SelectInTreeOnDoubleClick}" Margin="0,4" />
                 </StackPanel>
             </TabItem>
         </TabControl>

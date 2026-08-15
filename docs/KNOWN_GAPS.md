@@ -147,3 +147,28 @@ not a gap in this phase's own scope:
   functional. Needs a password-prompt dialog wired into the connect flow before `.pfx` identities
   work end-to-end; not attempted this phase since the design deferred it as a rare path relative to
   Anonymous/Username and Windows-store certificates.
+
+## From the service-selection-in-editor review (2026-08-15)
+
+- **`PeaController.IsEditorDocument` means "this was the editor's live instance when it was handed
+  to us", not "the editor is showing it right now."** It is set from whether `DocumentLoaded`
+  supplied a live `CAEXDocument` for the path being loaded, and nothing revokes it when the user
+  switches the editor's active document. With several documents open, the panel can therefore hold
+  live document A while the editor displays B: the "Show in AML tree" menu item comes up **enabled**,
+  and the jump is then dropped in silence by the host's own document-identity check
+  (`e.SelectedElement.CAEXDocument() == ActiveDocument.Document`, spec 2026-08-15 §1). Accepted:
+  the panel follows the editor's active document in the normal single-document workflow this plugin
+  is built around, and the failure mode is a no-op rather than a wrong element. Fixing it properly
+  needs a host callback that reports which document is *active*, which the contract does not offer —
+  `ChangeAMLFilePath` fires on an open, not on a tab switch.
+
+- **`DocumentUnLoaded` deliberately does not clear `_pendingLiveDocument`.** The obvious symmetry —
+  a document going away should drop the live instance captured for it — is wrong here: the real AML
+  Editor fires `DocumentUnLoaded` as a *side effect* of a plugin-triggered `OpenCAEXFile`, before
+  the matching `ChangeAMLFilePath` arrives (this is the same host behaviour `_awaitingOwnEditorEcho`
+  exists for). Clearing there would destroy the live-document capture on exactly the open path the
+  selection feature depends on, downgrading every container open to a private re-parse and disabling
+  selection. The residual risk — a `DocumentLoaded` capture surviving an unrelated close and being
+  consumed by a later `ChangeAMLFilePath` for a different path — is accepted as low-likelihood, and
+  the host's own document-identity check is the backstop: a stale element belongs to a different
+  `CAEXDocument` and the jump is dropped rather than pointing somewhere wrong.

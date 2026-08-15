@@ -12,6 +12,7 @@ public class ServiceRowProjectionTests
     /// TagName/ElementName rather than settable.</summary>
     private static ServiceModel Service(params (string Name, int Id)[] procedures) =>
         new(ElementName: "Dosieren",
+            ElementId: "irrelevant",
             RefId: "svc-1",
             TagName: null,
             TagDescription: null,
