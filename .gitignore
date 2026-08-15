@@ -1,5 +1,7 @@
 .superpowers/
 bin/
 obj/
+/build/
 .vs/
 *.user
+examples/
