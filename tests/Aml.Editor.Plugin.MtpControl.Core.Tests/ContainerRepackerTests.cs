@@ -144,4 +144,60 @@ public class ContainerRepackerTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task RepackAsync_with_no_expected_endpoint_publishes_the_saved_manifest()
+    {
+        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var directory = Path.GetDirectoryName(containerPath)!;
+        try
+        {
+            var manifestPath = new MtpContainerReader().ExtractEmbeddedAml(containerPath);
+            var document = CAEXDocument.LoadFromFile(manifestPath);
+            await new EditorDocumentEndpointWriter().WriteAsync(
+                document, BohrmodulOpcUaServerElementId, "opc.tcp://unverified-host:4840", CancellationToken.None);
+            document.SaveToFile(manifestPath, true);
+
+            var result = await new ContainerRepacker().RepackAsync(
+                containerPath, manifestPath, expectedEndpointUrl: null, CancellationToken.None);
+
+            Assert.Null(result.EndpointUrl);
+            Assert.True(File.Exists(result.BackupPath));
+
+            // The edit really did reach the container even though nothing asserted the URL.
+            var reopened = new MtpContainerReader().ExtractEmbeddedAml(containerPath);
+            var candidates = EndpointResolver.Resolve(CAEXDocument.LoadFromFile(reopened));
+            Assert.Equal("opc.tcp://unverified-host:4840", Assert.Single(candidates).Url);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RepackAsync_with_no_expected_endpoint_still_refuses_a_manifest_that_is_not_CAEX()
+    {
+        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var directory = Path.GetDirectoryName(containerPath)!;
+        try
+        {
+            var originalBytes = File.ReadAllBytes(containerPath);
+
+            var manifestPath = Path.Combine(directory, "not-really-aml.aml");
+            File.WriteAllText(manifestPath, "this is not CAEX at all");
+
+            await Assert.ThrowsAsync<RepackException>(() => new ContainerRepacker().RepackAsync(
+                containerPath, manifestPath, expectedEndpointUrl: null, CancellationToken.None));
+
+            // The structural check is a real gate: the original is untouched and no temp survives.
+            Assert.Equal(originalBytes, File.ReadAllBytes(containerPath));
+            Assert.False(File.Exists(containerPath + ".bak"));
+            Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 }

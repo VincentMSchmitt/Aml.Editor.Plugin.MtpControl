@@ -14,7 +14,6 @@
     <mah:MetroWindow.Resources>
         <conv:IdentityKindToBoolConverter x:Key="IdentityKindToBoolConverter" />
         <conv:IdentityKindToVisibilityConverter x:Key="IdentityKindToVisibilityConverter" />
-        <conv:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     </mah:MetroWindow.Resources>
 
     <Grid Margin="14">
@@ -43,9 +42,6 @@
                     <TextBlock Text="Session timeout (seconds)" FontWeight="Bold" Margin="0,4,0,2" />
                     <TextBox Text="{Binding SessionTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" Width="80"
                              HorizontalAlignment="Left" />
-                    <Button Content="Repack container…" Command="{Binding RepackCommand}" Padding="6,2"
-                            HorizontalAlignment="Left" Margin="0,0,0,4"
-                            Visibility="{Binding ShowRepack, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </StackPanel>
             </TabItem>
             <TabItem Header="Security" mah:HeaderedControlHelper.HeaderFontSize="{DynamicResource MahApps.Font.Size.Content}">
@@ -230,6 +226,10 @@
                               IsChecked="{Binding ConfirmDisruptiveCommands}" Margin="0,4" />
                     <CheckBox Content="Double-click a service to show it in the AML tree"
                               IsChecked="{Binding SelectInTreeOnDoubleClick}" Margin="0,4" />
+                    <CheckBox Content="Repack the .mtp on every save, without asking"
+                              IsChecked="{Binding AutoRepackOnSave}" Margin="0,4" />
+                    <CheckBox Content="Warn when an MTP is opened outside the plugin (no repacking)"
+                              IsChecked="{Binding WarnWhenMtpNotOpenedAsContainer}" Margin="0,4" />
                 </StackPanel>
             </TabItem>
         </TabControl>

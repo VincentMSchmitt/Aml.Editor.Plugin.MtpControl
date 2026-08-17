@@ -23,13 +23,20 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
 {
     private readonly PeaPanelViewModel _viewModel;
 
-    /// <summary>The container picked via <see cref="OpenMtpFile_Click"/>, remembered until the
-    /// editor confirms it opened (or the document changes to something else) — mirrors
-    /// MtpVerification's <c>MtpPluginController._containerPath</c>.</summary>
-    private string? _pendingContainerPath;
+    /// <summary>Which temp .aml came from which .mtp. Replaces the previous path-echo comparison as
+    /// the source of truth for <see cref="MtpSource"/>: provenance is recorded when this plugin
+    /// extracts the file, so it survives the host firing its callbacks in any order, and a single
+    /// mismatched path can no longer silently downgrade a container to an ordinary document.</summary>
+    private readonly ContainerOriginRegistry _containerOrigins = new();
+
+    /// <summary>Read on every document save to decide whether a repack needs confirming, and by
+    /// <see cref="OpenSettings"/>. <c>Load()</c> re-reads the file each call, so a value changed in
+    /// the settings window is live on the next save with no change-notification plumbing.</summary>
+    private readonly IPluginSettingsStore<PluginSettings> _settingsStore =
+        new JsonSettingsStore<PluginSettings>(SettingsPath.InRoamingAppData("Aml.Editor.Plugin.MtpControl"));
 
     /// <summary>The temp copy of a container's embedded AML currently handed to the editor, if
-    /// any (a bare .aml is opened in place and never recorded here). Deleted once the editor
+    /// any (a bare .aml or .amlx is opened in place and never recorded here). Deleted once the editor
     /// stops showing it — see <see cref="TempAmlWorkspace"/>.</summary>
     private string? _extractedAmlPath;
 
@@ -39,7 +46,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     private string? _lastOpenedAmlPath;
 
     /// <summary>Set immediately before a self-triggered <c>OpenCAEXFile</c> call (in
-    /// <see cref="OpenMtpFile"/>) and consumed by whichever of <see cref="DocumentUnLoaded"/> or
+    /// <see cref="OpenThroughEditor"/>) and consumed by whichever of <see cref="DocumentUnLoaded"/> or
     /// <see cref="ChangeAMLFilePath"/> the host calls first afterward. Confirmed against the real
     /// AML Editor — distinct from the open-source sandbox host this plugin was otherwise built
     /// against — that a plugin-triggered <c>OpenCAEXFile</c> call is followed by a
@@ -107,6 +114,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         var scrollBehavior = new Behaviors.ExpandIntoViewBehavior(ServiceScroller, ServiceList);
         _viewModel.ExpandRequested += (_, refId) => scrollBehavior.BringIntoView(refId);
         _viewModel.SelectInTreeRequested += (_, refId) => SelectServiceInEditor(refId);
+        _viewModel.NonContainerMtpLoaded += (_, _) => ShowNonContainerMtpNotice();
 
         _openMtpFileCommand = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(OpenMtpFile, () => IsActive);
         _settingsCommand = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(() => OpenSettings(), () => IsActive);
@@ -167,6 +175,11 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         TempAmlWorkspace.SweepOrphanedSessions();
         _openMtpFileCommand.RaiseCanExecuteChanged();
         _settingsCommand.RaiseCanExecuteChanged();
+
+        // The host may not re-issue ChangeAMLFilePath for a document it is already showing, so the
+        // notice would otherwise never fire for a document open before the plugin was activated.
+        // RaiseNonContainerNoticeIfNeeded de-duplicates, so a host that does re-issue it is fine too.
+        _viewModel.RaiseNonContainerNoticeIfNeeded();
     }
 
     /// <summary>Mirrors <see cref="ActivateCommandExecute"/> for deactivation.</summary>
@@ -174,6 +187,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     {
         base.TerminateCommandExecute(parameter);
         DiscardExtractedAml();
+        _containerOrigins.Clear();
         TempAmlWorkspace.CleanupSession();
         _openMtpFileCommand.RaiseCanExecuteChanged();
         _settingsCommand.RaiseCanExecuteChanged();
@@ -239,18 +253,33 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         Selected?.Invoke(this, new ExtendedSelectionEventArgs(element) { Select = true, Expand = true });
     }
 
+    /// <summary>
+    /// Shows the advisory, and honours its "don't show again" checkbox by writing the same setting
+    /// the Settings window's Behaviour tab writes. Load-mutate-save rather than constructing a fresh
+    /// <c>PluginSettings</c>: every other setting has to survive being turned off from here.
+    /// </summary>
+    private void ShowNonContainerMtpNotice()
+    {
+        var main = Application.Current?.MainWindow;
+        var window = new NonContainerNoticeWindow
+        {
+            Owner = main is { IsLoaded: true } ? main : null
+        };
+        window.ShowDialog();
+
+        if (!window.DoNotShowAgain) return;
+
+        var settings = _settingsStore.Load();
+        settings.WarnWhenMtpNotOpenedAsContainer = false;
+        _settingsStore.Save(settings);
+    }
+
     public override void ChangeAMLFilePath(string amlFilePath)
     {
         MtpSource source;
-        if (_pendingContainerPath is not null &&
-            string.Equals(amlFilePath, _lastOpenedAmlPath, StringComparison.OrdinalIgnoreCase))
+        if (_containerOrigins.TryGetContainer(amlFilePath) is { } containerPath)
         {
-            source = new MtpSource.Container(_pendingContainerPath);
-            // Deliberately NOT clearing _pendingContainerPath/_lastOpenedAmlPath here: the host calls
-            // ChangeAMLFilePath twice per open (once via PublishAutomationMLFileAndObject, once
-            // directly), and the second call for the same path must still match as a Container. They
-            // are cleared only when a genuinely different path arrives (the else branch below) or on
-            // DocumentUnLoaded.
+            source = new MtpSource.Container(containerPath);
 
             // This call is the recognized echo of our own OpenCAEXFile — consume the flag now.
             // Left untouched in the else branch below: if this ChangeAMLFilePath call is for a
@@ -258,12 +287,18 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
             // DocumentUnLoaded arriving later, and the flag must survive to guard it — clearing
             // unconditionally here would unguard that later call and reintroduce the exact race
             // this field exists to prevent.
-            _awaitingOwnEditorEcho = false;
+            if (string.Equals(amlFilePath, _lastOpenedAmlPath, StringComparison.OrdinalIgnoreCase))
+                _awaitingOwnEditorEcho = false;
         }
         else
         {
-            _pendingContainerPath = null;
             _lastOpenedAmlPath = null;
+            // Cleared alongside _lastOpenedAmlPath, which is the field the DocumentUnLoaded guard
+            // actually keys on (see that field's doc comment) — this flag has no remaining job once
+            // _lastOpenedAmlPath is null, and leaving it true here would just be a stale value for
+            // the next reader to trip over. The next OpenThroughEditor call sets both together
+            // anyway, so this cannot unguard a genuine echo either way.
+            _awaitingOwnEditorEcho = false;
             // The editor moved on; our copy of the previous container's AML is dead weight now.
             if (!string.Equals(amlFilePath, _extractedAmlPath, StringComparison.OrdinalIgnoreCase))
                 DiscardExtractedAml();
@@ -302,23 +337,79 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
             return;
         }
 
-        _pendingContainerPath = null;
         _lastOpenedAmlPath = null;
         DiscardExtractedAml();
         _viewModel.OnDocumentClosed();
     }
 
-    public void DocumentSaved(string path) => _viewModel.OnDocumentSaved(path);
+    /// <summary>
+    /// The sole repack trigger. A save of a document this plugin did not extract is simply not our
+    /// business and returns silently; a save of a container-backed temp copy is the moment the
+    /// user's edits become publishable back into the .mtp.
+    /// </summary>
+    public void DocumentSaved(string path)
+    {
+        if (_containerOrigins.TryGetContainer(path) is not { } containerPath) return;
+
+        if (!_settingsStore.Load().AutoRepackOnSave)
+        {
+            var answer = MessageBox.Show(
+                $"Repack '{System.IO.Path.GetFileName(containerPath)}' with the changes just saved?",
+                "Repack container", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+        }
+
+        // containerPath was resolved above, before MessageBox.Show pumps the WPF dispatcher.
+        // PeaPanelViewModel.OnDocumentPathChangedSafeAsync is fire-and-forget and can run its
+        // LoadDocument continuation to completion while that prompt is on screen, so a second read
+        // of the "current" container here — after the user clicks Yes — could resolve a different
+        // document than the one the prompt named. Passing the already-resolved path through, and
+        // having RepackContainerAsync re-check it against whatever is actually loaded when the
+        // repack runs, is what keeps the decision atomic; see that method's doc comment.
+        //
+        // DocumentSaved is void on the contract, so this cannot be awaited here — RepackAsync is an
+        // async Task purely so its try/catch can wrap the call and surface a failure as a dialog
+        // instead of an unobserved task exception. It is not moving work to a background thread:
+        // ContainerRepacker.RepackAsync is synchronous end to end (it returns Task.FromResult), so
+        // the whole rebuild-verify-replace runs inline, synchronously, before this method returns.
+        _ = RepackAsync(containerPath, path);
+    }
+
+    private async Task RepackAsync(string containerPath, string savedManifestPath)
+    {
+        try
+        {
+            await _viewModel.Controller.RepackContainerAsync(containerPath, savedManifestPath, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Repack failed: {ex.Message}", "Repack container",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     public void ApplicationClose()
     {
         DiscardExtractedAml();
+        _containerOrigins.Clear();
         TempAmlWorkspace.CleanupSession();
     }
 
     /// <summary>Deletes the temp copy currently handed to the editor, if there is one. Safe to
     /// call repeatedly, and a no-op for a bare .aml opened in place — see
-    /// <see cref="TempAmlWorkspace.TryDelete"/>.</summary>
+    /// <see cref="TempAmlWorkspace.TryDelete"/>.
+    /// <para>
+    /// Deliberately does <em>not</em> forget the path from <see cref="_containerOrigins"/>. Both
+    /// branches of <see cref="OpenMtpFile"/> call this before handing the new path to
+    /// <c>OpenCAEXFile</c>; when the outgoing document is a dirty container-backed temp file, that
+    /// call makes the editor prompt "save changes?", and a Yes there raises <see cref="DocumentSaved"/>
+    /// re-entrantly for the very path this method just deleted. If the mapping had already been
+    /// forgotten, that late-arriving save would look like a document this plugin never extracted and
+    /// return silently — no repack, no error, and the user's edits go to a temp file that no longer
+    /// exists. The mapping is a historical fact about a GUID-unique temp path, so keeping it after
+    /// the file is gone costs nothing; <see cref="ContainerOriginRegistry.Clear"/> on terminate and
+    /// <see cref="ApplicationClose"/> already bounds how long any of it lives.
+    /// </para></summary>
     private void DiscardExtractedAml()
     {
         TempAmlWorkspace.TryDelete(_extractedAmlPath);
@@ -342,6 +433,18 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         };
         if (dlg.ShowDialog() != true) return;
 
+        var reader = new MtpContainerReader();
+
+        // .aml and .amlx are formats the AML Editor opens and saves natively. Interposing on them
+        // would swap a working round-trip for a temp copy the editor cannot write back, so they go
+        // straight to the host and are never registered as container-backed.
+        if (!reader.IsMtpContainer(dlg.FileName))
+        {
+            DiscardExtractedAml();
+            OpenThroughEditor(dlg.FileName);
+            return;
+        }
+
         var preflight = new LocalPreflightValidator().Validate(dlg.FileName);
         if (preflight.HasBlockingErrors)
         {
@@ -362,13 +465,17 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
             return;
         }
 
-        var reader = new MtpContainerReader();
-
         // A full parse before anything is extracted or remembered: preflight only checks the
-        // ZIP/entry shape, not whether the embedded (or bare) AML is actually well-formed.
+        // ZIP/entry shape, not whether the embedded AML is actually well-formed.
+        string amlPath;
         try
         {
             reader.Read(dlg.FileName);
+
+            // Whatever happens below, the copy from the previous open stops being the editor's
+            // document — drop it before making another one.
+            DiscardExtractedAml();
+            amlPath = reader.ExtractEmbeddedAml(dlg.FileName);
         }
         catch (Exception ex)
         {
@@ -377,36 +484,49 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
             return;
         }
 
-        string amlPath;
-        // Whatever happens below, the copy from the previous open stops being the editor's
-        // document — drop it before making another one.
-        DiscardExtractedAml();
-        try
+        _extractedAmlPath = amlPath;
+        _containerOrigins.Register(amlPath, dlg.FileName);
+
+        if (!OpenThroughEditor(amlPath))
         {
-            amlPath = reader.IsBareAmlFile(dlg.FileName) ? dlg.FileName : reader.ExtractEmbeddedAml(dlg.FileName);
+            DiscardExtractedAml(); // the editor never took it, so nothing can be holding it open
         }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Could not open container: {ex.Message}", "Open MTP file",
-                MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
-        }
+    }
 
-        if (!reader.IsBareAmlFile(dlg.FileName)) _extractedAmlPath = amlPath;
+    /// <summary>Hands a path to the editor, with the echo bookkeeping the real AML Editor's
+    /// document-swap machinery requires. Returns false when the editor did not open it.</summary>
+    private bool OpenThroughEditor(string path)
+    {
+        _lastOpenedAmlPath = path;   // set before OpenCAEXFile: the echo can land re-entrantly
+        _awaitingOwnEditorEcho = true;
 
-        _pendingContainerPath = dlg.FileName;
-        _lastOpenedAmlPath = amlPath; // set before OpenCAEXFile: the echo can land re-entrantly
-        _awaitingOwnEditorEcho = true; // same reasoning — see the field's doc comment
+        if (this.OpenCAEXFile(path, out var args)) return true;
 
-        if (this.OpenCAEXFile(amlPath, out var args)) return;
-
-        _pendingContainerPath = null;
         _lastOpenedAmlPath = null;
         _awaitingOwnEditorEcho = false;
-        DiscardExtractedAml(); // the editor never took it, so nothing can be holding it open
         if (!args.Cancelled)
             MessageBox.Show("The editor did not open the file.", "Open MTP file",
                 MessageBoxButton.OK, MessageBoxImage.Error);
+        return false;
+    }
+
+    /// <summary>
+    /// Runs the editor's own Save, identically to the File ▸ Save menu item. Returns false only when
+    /// the host never wired <c>IEditorCommanding</c> (the sandbox does not), so the caller can
+    /// degrade rather than report a failure. Every other unsuccessful outcome throws with its own
+    /// reason, because a cancelled save and a failed save mean different things to the user.
+    /// </summary>
+    private bool SaveDocumentThroughEditor()
+    {
+        if (EditorCommand is null) return false;
+        if (this.SaveCAEXFile(out var args)) return true;
+
+        // Contract 4.3.0: Cancelled and Error must both be read before any other property on args,
+        // or they throw. Do not collapse the two branches into one message.
+        throw new InvalidOperationException(
+            args.Cancelled
+                ? "The save was cancelled — the endpoint was written to the document but not saved."
+                : args.Error?.Message ?? "The editor did not save the document.");
     }
 
     /// <summary>Records a double-click on the mouse-down event, where <c>ClickCount</c> is
@@ -479,12 +599,9 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         // comparison baseline passed separately below (declared) is what Apply-to-MTP gates on.
         var initialEndpointUrl = _viewModel.CurrentEndpoint?.Url ?? declared.Url;
 
-        var settingsPath = SettingsPath.InRoamingAppData("Aml.Editor.Plugin.MtpControl");
-        var store = new JsonSettingsStore<PluginSettings>(settingsPath);
         var viewModel = new SettingsWindowViewModel(
-            store, _viewModel.Controller, declared, initialEndpointUrl, _viewModel.SessionName,
-            _viewModel.ApplicationName, _viewModel.SessionTimeoutSeconds, () => _viewModel.LastSavedManifestPath,
-            _viewModel.ClearLastSavedManifestPath);
+            _settingsStore, _viewModel.Controller, declared, initialEndpointUrl, _viewModel.SessionName,
+            _viewModel.ApplicationName, _viewModel.SessionTimeoutSeconds, SaveDocumentThroughEditor);
         var main = Application.Current?.MainWindow;
         var window = new SettingsWindow(viewModel)
         {

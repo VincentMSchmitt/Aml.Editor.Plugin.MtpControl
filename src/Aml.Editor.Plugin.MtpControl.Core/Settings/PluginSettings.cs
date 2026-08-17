@@ -21,6 +21,15 @@ public sealed class PluginSettings
     /// context-menu route is not affected by this setting.</summary>
     public bool SelectInTreeOnDoubleClick { get; set; } = true;
 
+    /// <summary>Repack the source .mtp on every save of its extracted .aml, with no confirmation.
+    /// Off by default: repacking replaces a file on disk, and an unprompted destructive default is
+    /// the wrong side to err on even with the .bak the repacker leaves behind.</summary>
+    public bool AutoRepackOnSave { get; set; } = false;
+
+    /// <summary>Notify when an MTP is loaded that this plugin did not extract, and therefore cannot
+    /// repack — the user probably wanted the plugin's own "Open MTP file" command.</summary>
+    public bool WarnWhenMtpNotOpenedAsContainer { get; set; } = true;
+
     // Security (spec §5, Security tab)
     public MessageSecurityMode SecurityMode { get; set; } = MessageSecurityMode.None;
     public string SecurityPolicyUri { get; set; } = SecurityPolicies.None;

@@ -29,27 +29,34 @@ Core subfolders: `Connection` (OPC UA session, node resolution, trust decision s
 ## Build & Test
 
 ```
-dotnet build Aml.Editor.Plugin.MtpControl.sln
+dotnet build Aml.Editor.Plugin.MtpControl.sln -c Release
 dotnet test tests/Aml.Editor.Plugin.MtpControl.Core.Tests
 dotnet test tests/Aml.Editor.Plugin.MtpControl.Core.Tests --filter "FullyQualifiedName~PeaController"
-dotnet pack src/Aml.Editor.Plugin.MtpControl -c Debug    # GeneratePackageOnBuild is on, so build also packs
+dotnet build src/Aml.Editor.Plugin.MtpControl -c Release   # GeneratePackageOnBuild is on, so this also packs
 ```
+
+**Always build the plugin as `Release`.** `Release` is the only configuration whose output should ever
+reach `Plugins/`, because that folder is what the AML Editor's plugin source directory points at: a
+`Debug` build sitting beside a `Release` one gives the Plugin Manager two packages of the same plugin
+to choose between, and installing the wrong one means testing a build you did not mean to test. There
+is no `Plugins/<Project>/Debug/` folder — if one reappears, a build was run without `-c Release`;
+delete it rather than leaving it for the editor to find.
 
 `dotnet pack` on its own does **not** build first, and fails with `NU5026` on a tree that has never been built — build once, then pack.
 
 **Where the plugin build output goes.** The plugin project (only that one — `.Core` and the tests keep their default `bin/obj`) writes its DLL, `deps.json`, the bundled OPC UA dependency tree and the `.nupkg` into a shared folder at the **workspace root**, one level above this repo:
 
 ```
-../Plugins/Aml.Editor.Plugin.MtpControl/Debug/net8.0-windows7.0/
+../Plugins/Aml.Editor.Plugin.MtpControl/Release/net8.0-windows7.0/
 ```
 
-i.e. `C:\Dev\AMLEditor Plugins\Plugins\Aml.Editor.Plugin.MtpControl\Debug\net8.0-windows7.0\`.
+i.e. `C:\Dev\AMLEditor Plugins\Plugins\Aml.Editor.Plugin.MtpControl\Release\net8.0-windows7.0\`.
 
 The reason is the host: the AML Editor's plugin source directory and the sandbox's folder picker are aimed at one path — `<workspace>\Plugins` — and pick up **both** this plugin and the sibling MTP Verification plugin, which writes into the same tree under its own project name. Both search recursively, so the per-project subfolder costs nothing and keeps the two plugins' bundled dependency sets from overwriting each other.
 
 Because the output now lands outside the repo, nothing here needs a `.gitignore` entry for it. See the packaging rules below for how the path is set and why it is not `$(SolutionDir)`-based.
 
-Live-server tests are skipped unless `MTPCONTROL_TEST_ENDPOINT` names a reachable OPC UA server (`LiveServerFactAttribute`; `MTPCONTROL_TEST_USER`/`MTPCONTROL_TEST_PASSWORD` for the username-identity case). The suite measured **413 passed / 11 skipped** — the skips are the live-server tests plus the security modes the development soft-PLC cannot offer (see Manual Testing).
+Live-server tests are skipped unless `MTPCONTROL_TEST_ENDPOINT` names a reachable OPC UA server (`LiveServerFactAttribute`; `MTPCONTROL_TEST_USER`/`MTPCONTROL_TEST_PASSWORD` for the username-identity case). The suite measured **435 passed / 11 skipped** — the skips are the live-server tests plus the security modes the development soft-PLC cannot offer (see Manual Testing).
 
 The test project links `examples/*.aml` and `examples/*.mtp` into its output as `Fixtures/` rather than keeping a second 21 MB copy under `tests/`.
 
@@ -73,9 +80,25 @@ The `.csproj` is the only place to edit. `PluginVersion.cs` reads `AssemblyInfor
 
 `ISupportsSelection` is the panel→editor direction only: a service row points the editor's own tree at the `Service` element it was extracted from, through a context-menu item or a settings-gated double-click. The host compares document identity and drops a mismatch in silence, so availability is decided *before* the gesture is offered — that is what `PeaController.IsEditorDocument` is for. `ChangeSelectedObject` stays an empty override: the editor deliberately does not drive the panel. See `docs/superpowers/specs/2026-08-15-service-selection-in-editor-design.md`.
 
-Two acquisition routes: the **Open MTP file** picker (`.mtp`/`.amlx`/`.aml` → `LocalPreflightValidator` → a real `MtpContainerReader.Read()` parse → extract the embedded AML to a temp file → `this.OpenCAEXFile(...)`), and simply **following the editor** via `DocumentLoaded`/`ChangeAMLFilePath`. `DocumentLoaded` captures the editor's *live* `CAEXDocument` and hands it straight to the view model, so the plugin never keeps a private re-parse of a document the editor also holds.
+Two acquisition routes: the **Open MTP file** picker and simply **following the editor** via
+`DocumentLoaded`/`ChangeAMLFilePath`. The picker branches on extension — only `.mtp` is preflighted,
+parsed, extracted to a temp file and registered in `ContainerOriginRegistry`; `.aml` and `.amlx` are
+handed straight to `this.OpenCAEXFile(...)` because the editor opens and saves those natively.
+`DocumentLoaded` captures the editor's *live* `CAEXDocument` and hands it straight to the view model,
+so the plugin never keeps a private re-parse of a document the editor also holds.
 
-The tricky part, and the reason `PluginView` carries four correlated fields, is that the **real AML Editor** (unlike the open-source sandbox host) fires `DocumentUnLoaded` as a side effect of its own document-swap machinery right after a plugin-triggered `OpenCAEXFile`. Without `_awaitingOwnEditorEcho` that call is indistinguishable from a genuine close and would wipe the container just opened and disconnect the panel. Read the field doc comments on `_pendingContainerPath`, `_lastOpenedAmlPath`, `_awaitingOwnEditorEcho` and `_pendingLiveDocument` before touching any of that flow — the clearing rules are asymmetric on purpose (the host calls `ChangeAMLFilePath` twice per open).
+Provenance — whether a document is container-backed and therefore repackable — comes from
+`ContainerOriginRegistry`, which records temp-`.aml` → source-`.mtp` at extraction time. It is
+deliberately not inferred from the path the host echoes back: that inference degraded silently to
+"ordinary document" on a single mismatch, with no visible symptom.
+
+The remaining subtlety is that the **real AML Editor** (unlike the open-source sandbox host) fires
+`DocumentUnLoaded` as a side effect of its own document-swap machinery right after a plugin-triggered
+`OpenCAEXFile`. Without `_awaitingOwnEditorEcho` that call is indistinguishable from a genuine close
+and would wipe the container just opened and disconnect the panel. Read the field doc comments on
+`_lastOpenedAmlPath`, `_awaitingOwnEditorEcho` and `_pendingLiveDocument` before touching any of that
+flow — the clearing rules are asymmetric on purpose (the host calls `ChangeAMLFilePath` twice per
+open).
 
 Temp copies of extracted AML live in a per-process session folder under `%TEMP%\aml.editor.plugin.mtpcontrol\` (`TempAmlWorkspace`); deletes are best-effort and silent, and `SweepOrphanedSessions()` on activate picks up what a crashed run left behind.
 
@@ -118,7 +141,16 @@ Theming: `PluginView.ApplyTheme()` re-resolves the host MahApps/ControlzEx theme
 
 The endpoint lives **in the MTP**, not in plugin settings: `CommunicationSet/SourceList` → `OPCUAServer` element → its `Endpoint` attribute. Several declared servers is a legal construct the user picks between (`MP_SeparatorType.aml` is a real fixture for it). A non-blank but malformed value is shown as declared rather than suppressed — an MTP whose endpoint reads `TODO` should show `TODO`.
 
-Two `IEndpointWriter` implementations, selected by `MtpSource` provenance: `EditorDocumentEndpointWriter` mutates the live `CAEXDocument` (an ordinary editor edit — dirty flag, undo, saved by the editor's own Save; the plugin writes no files), and `ContainerRepackEndpointWriter` does the same but reports `AppliedContainerOutOfDate`, after which `ContainerRepacker` rebuilds the `.mtp`: it refuses unrecognised entries, builds into a temp file, verifies the endpoint reads back, then `File.Replace`s the original leaving a `.bak`.
+Two `IEndpointWriter` implementations, selected by `MtpSource` provenance: `EditorDocumentEndpointWriter`
+mutates the live `CAEXDocument`, `ContainerRepackEndpointWriter` does the same for a document extracted
+from a `.mtp`. Either way "Write to MTP" then runs the editor's own Save through `SaveCAEXFile`.
+Provenance comes from `ContainerOriginRegistry` — a map from extracted temp `.aml` to source `.mtp`,
+recorded at extraction — not from matching the path the host echoes back, which could silently
+degrade a container to an ordinary document. Only `.mtp` is extracted and repackable; `.aml` and
+`.amlx` are handed straight to the editor, which owns those formats. Saving a container-backed
+document raises `DocumentSaved`, which offers a repack (or performs it silently under
+`AutoRepackOnSave`); `ContainerRepacker` then rebuilds the `.mtp`: it refuses unrecognised entries,
+builds into a temp file, verifies the result, then `File.Replace`s the original leaving a `.bak`.
 
 ### Settings, credentials, identity
 
@@ -159,7 +191,7 @@ The WPF shell and everything below `IPeaConnection` — real sessions, subscript
 
 Known limitation of the development environment: the free CODESYS symbolic OPC UA server advertises only `None`/`None`, so the `Sign` and `SignAndEncrypt` tests detect this and skip rather than fail. Exercising those modes needs the licensed CODESYS OPC UA Server package.
 
-For sandbox loading, the AML Editor SDK snapshot lives outside this repo at `../References/AML Foundation/Aml.Editor.Plugin.Sdk` — see that folder's `CLAUDE.md` and the sibling plugin's notes on the sandbox host's folder-picker behaviour. Point that picker at `..\Plugins\` (the workspace-level folder) to load this plugin and its sibling together, or at `..\Plugins\Aml.Editor.Plugin.MtpControl\Debug\net8.0-windows7.0\` for this one alone — that folder holds the `.nupkg` and the matching DLLs side by side.
+For sandbox loading, the AML Editor SDK snapshot lives outside this repo at `../References/AML Foundation/Aml.Editor.Plugin.Sdk` — see that folder's `CLAUDE.md` and the sibling plugin's notes on the sandbox host's folder-picker behaviour. Point that picker at `..\Plugins\` (the workspace-level folder) to load this plugin and its sibling together, or at `..\Plugins\Aml.Editor.Plugin.MtpControl\Release\net8.0-windows7.0\` for this one alone — that folder holds the `.nupkg` and the matching DLLs side by side.
 
 `docs/KNOWN_GAPS.md` is the record of deliberately deferred review findings (no trusted-issuer store UI, no `.pfx` password prompt, no reentrancy guard on `ConnectAsync`, `MtpContext.ModuleName` being misleading, and more). Check it before assuming a rough edge is undiscovered.
 

@@ -11,6 +11,9 @@ public sealed class MtpContainerReader : IMtpContainerReader
     public bool IsBareAmlFile(string path) =>
         string.Equals(Path.GetExtension(path), ".aml", StringComparison.OrdinalIgnoreCase);
 
+    public bool IsMtpContainer(string path) =>
+        string.Equals(Path.GetExtension(path), ".mtp", StringComparison.OrdinalIgnoreCase);
+
     public MtpContext Read(string containerPath)
     {
         if (IsBareAmlFile(containerPath))

@@ -7,7 +7,7 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Containers;
 public sealed class ContainerRepacker : IContainerRepacker
 {
     public Task<RepackResult> RepackAsync(
-        string containerPath, string savedManifestPath, string expectedEndpointUrl, CancellationToken ct)
+        string containerPath, string savedManifestPath, string? expectedEndpointUrl, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
@@ -20,7 +20,7 @@ public sealed class ContainerRepacker : IContainerRepacker
         try
         {
             BuildRepackedArchive(containerPath, manifestEntryName, savedManifestPath, tempPath);
-            VerifyEndpoint(tempPath, manifestEntryName, expectedEndpointUrl);
+            VerifyRepack(tempPath, manifestEntryName, expectedEndpointUrl);
         }
         catch
         {
@@ -86,17 +86,35 @@ public sealed class ContainerRepacker : IContainerRepacker
         }
     }
 
-    private static void VerifyEndpoint(string tempPath, string manifestEntryName, string expectedEndpointUrl)
+    /// <summary>The gate between building the temp archive and replacing the original. The manifest
+    /// must always parse; the endpoint is asserted only when the caller wrote one.</summary>
+    private static void VerifyRepack(string tempPath, string manifestEntryName, string? expectedEndpointUrl)
     {
         using var zip = ZipFile.OpenRead(tempPath);
         var entry = zip.GetEntry(manifestEntryName)
             ?? throw new RepackException("The repacked container lost its manifest entry.");
 
-        using var entryStream = entry.Open();
-        using var buffer = new MemoryStream();
-        entryStream.CopyTo(buffer);
-        buffer.Position = 0;
-        var document = CAEXDocument.LoadFromStream(buffer);
+        CAEXDocument? document;
+        using (var entryStream = entry.Open())
+        using (var buffer = new MemoryStream())
+        {
+            entryStream.CopyTo(buffer);
+            buffer.Position = 0;
+            try
+            {
+                document = CAEXDocument.LoadFromStream(buffer);
+            }
+            catch (Exception ex)
+            {
+                throw new RepackException(
+                    $"The repacked container's manifest is not a valid CAEX document: {ex.Message}");
+            }
+        }
+
+        if (document is null)
+            throw new RepackException("The repacked container's manifest is not a valid CAEX document.");
+
+        if (expectedEndpointUrl is null) return;
 
         var candidates = EndpointResolver.Resolve(document);
         if (!candidates.Any(c => c.Url == expectedEndpointUrl))

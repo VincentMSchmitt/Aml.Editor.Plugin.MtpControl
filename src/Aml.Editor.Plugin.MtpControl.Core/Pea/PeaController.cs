@@ -79,8 +79,6 @@ public sealed class PeaController : IAsyncDisposable
         return service is null ? null : ServiceElementLocator.Find(_document, service.ElementId);
     }
 
-    public bool IsContainerOutOfDate { get; private set; }
-
     public ArmedState Armed { get; private set; }
 
     /// <summary>Throws unless a connection is live — arming with nothing connected is meaningless.</summary>
@@ -117,6 +115,14 @@ public sealed class PeaController : IAsyncDisposable
     /// <see cref="PeaControllerState.Connected"/>.</summary>
     public string? ConnectedEndpointUrl { get; private set; }
 
+    /// <summary>Session-scoped override of the MTP's declared endpoint URL, set from the Settings
+    /// window. It lives here rather than on the panel view model because it is per-document state,
+    /// and every other per-document field is already cleared by <see cref="LoadDocument"/> and
+    /// <see cref="UnloadDocument"/> — keeping it outside was the whole of the stale-endpoint defect,
+    /// where the previous document's override was silently applied to the next document's
+    /// candidate.</summary>
+    public string? EndpointUrlOverride { get; set; }
+
     /// <summary>Live state of every service, or null before the document has ever been loaded.</summary>
     public PeaSnapshot? Snapshot => Model is null
         ? null
@@ -137,9 +143,9 @@ public sealed class PeaController : IAsyncDisposable
         _document = document;
         Source = source;
         IsEditorDocument = isEditorDocument;
-        IsContainerOutOfDate = false;
         _lastWrittenEndpointUrl = null;
         ConnectedEndpointUrl = null;
+        EndpointUrlOverride = null;
 
         if (result.IsOk)
         {
@@ -169,9 +175,9 @@ public sealed class PeaController : IAsyncDisposable
         _document = null;
         Source = null;
         IsEditorDocument = false;
-        IsContainerOutOfDate = false;
         _lastWrittenEndpointUrl = null;
         ConnectedEndpointUrl = null;
+        EndpointUrlOverride = null;
         State = PeaControllerState.Idle;
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -190,8 +196,6 @@ public sealed class PeaController : IAsyncDisposable
         IEndpointWriter writer, string elementId, string endpointUrl, CancellationToken ct)
     {
         var result = await writer.WriteAsync(_document!, elementId, endpointUrl, ct);
-        if (result.Outcome == EndpointWriteOutcome.AppliedContainerOutOfDate)
-            IsContainerOutOfDate = true;
         _lastWrittenEndpointUrl = endpointUrl;
 
         var extraction = MtpModelExtractor.Extract(_document!);
@@ -201,15 +205,40 @@ public sealed class PeaController : IAsyncDisposable
         return result;
     }
 
-    public async Task<RepackResult> RepackContainerAsync(string savedManifestPath, CancellationToken ct)
+    /// <summary>
+    /// Publishes <paramref name="savedManifestPath"/> — whatever the editor last wrote there — back
+    /// into the source container named by <paramref name="expectedContainerPath"/>. Deliberately not
+    /// gated on an endpoint having been written: the trigger is the save, so any edit the user made
+    /// in the editor is publishable. The last URL this controller wrote, if any, is passed through
+    /// as the repacker's verification target, and is cleared on a successful repack — once a written
+    /// endpoint has been published there is nothing left to assert it against, and holding onto it
+    /// would make every later save of an unrelated edit fail against a URL the user never typed.
+    /// <para>
+    /// <paramref name="expectedContainerPath"/> must be resolved by the caller at the same moment it
+    /// looked up provenance for <paramref name="savedManifestPath"/>, and is re-checked here against
+    /// <see cref="Source"/> as it stands right now. A modal dialog (the repack confirmation prompt)
+    /// pumps the WPF dispatcher and can let a re-entrant document load run to completion while it is
+    /// on screen, which would otherwise let this method repack whatever container happens to be
+    /// loaded by the time the await resumes — silently rebuilding the wrong file. A mismatch throws
+    /// rather than repacking, because repacking the wrong container is exactly the failure being
+    /// prevented, not a case to degrade quietly from.
+    /// </para>
+    /// </summary>
+    public async Task<RepackResult> RepackContainerAsync(
+        string expectedContainerPath, string savedManifestPath, CancellationToken ct)
     {
         if (Source is not MtpSource.Container container)
             throw new InvalidOperationException("The loaded MTP is not a container.");
-        if (_lastWrittenEndpointUrl is null)
-            throw new InvalidOperationException("No endpoint has been applied to this document yet.");
 
-        var result = await _containerRepacker.RepackAsync(container.Path, savedManifestPath, _lastWrittenEndpointUrl, ct);
-        IsContainerOutOfDate = false;
+        if (!string.Equals(container.Path, expectedContainerPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                $"The loaded container changed while the repack was pending (expected "
+                + $"'{expectedContainerPath}', but '{container.Path}' is loaded now) — refusing to "
+                + "repack the wrong file.");
+
+        var result = await _containerRepacker.RepackAsync(
+            container.Path, savedManifestPath, _lastWrittenEndpointUrl, ct);
+        _lastWrittenEndpointUrl = null;
         Changed?.Invoke(this, EventArgs.Empty);
         return result;
     }

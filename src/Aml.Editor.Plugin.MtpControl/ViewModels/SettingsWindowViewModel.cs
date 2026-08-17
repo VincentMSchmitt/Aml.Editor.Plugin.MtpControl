@@ -22,10 +22,9 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 {
     private readonly IPluginSettingsStore<PluginSettings> _store;
     private readonly PeaController _controller;
+    private readonly Func<bool> _saveDocument;
     private readonly PluginSettings _loaded;
     private EndpointCandidate _mtpEndpoint;
-    private readonly Func<string?> _getLastSavedManifestPath;
-    private readonly Action _clearLastSavedManifestPath;
     private readonly string _loadedEndpointUrl;
     private readonly string _loadedSessionName;
     private readonly string _loadedApplicationName;
@@ -36,6 +35,8 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     private bool _startInMonitorMode;
     private bool _confirmDisruptiveCommands;
     private bool _selectInTreeOnDoubleClick;
+    private bool _autoRepackOnSave;
+    private bool _warnWhenMtpNotOpenedAsContainer;
     private string? _errorText;
 
     private string _endpointUrl;
@@ -71,23 +72,24 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     public SettingsWindowViewModel(
         IPluginSettingsStore<PluginSettings> store, PeaController controller, EndpointCandidate mtpEndpoint,
         string initialEndpointUrl, string currentSessionName, string currentApplicationName,
-        int currentSessionTimeoutSeconds, Func<string?> getLastSavedManifestPath, Action clearLastSavedManifestPath)
+        int currentSessionTimeoutSeconds, Func<bool> saveDocument)
     {
         _store = store;
         _controller = controller;
+        _saveDocument = saveDocument;
         // The MTP's actual declared endpoint (PeaPanelViewModel.DeclaredEndpoint) — the comparison
         // baseline for CanApplyToMtp/ResetEndpointCommand. Deliberately NOT the session-effective
         // value: if it were, an already-active session override would make the two look identical
         // from the moment this window opens, permanently disabling Apply to MTP for that value even
         // though the document itself was never written to.
         _mtpEndpoint = mtpEndpoint;
-        _getLastSavedManifestPath = getLastSavedManifestPath;
-        _clearLastSavedManifestPath = clearLastSavedManifestPath;
         _loaded = _store.Load();
 
         _startInMonitorMode = _loaded.StartInMonitorMode;
         _confirmDisruptiveCommands = _loaded.ConfirmDisruptiveCommands;
         _selectInTreeOnDoubleClick = _loaded.SelectInTreeOnDoubleClick;
+        _autoRepackOnSave = _loaded.AutoRepackOnSave;
+        _warnWhenMtpNotOpenedAsContainer = _loaded.WarnWhenMtpNotOpenedAsContainer;
 
         // Shown to the user (may already reflect an active session override); kept separate from
         // _mtpEndpoint.Url above and snapshotted here so the reconnect-required check in SaveAsync
@@ -140,7 +142,6 @@ public sealed class SettingsWindowViewModel : ViewModelBase
         CancelCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty));
 
         ApplyToMtpCommand = new AsyncRelayCommand(ApplyToMtpAsync, CanApplyToMtp, ex => ErrorText = ex.Message);
-        RepackCommand = new AsyncRelayCommand(RepackAsync, CanRepack, ex => ErrorText = ex.Message);
     }
 
     private static string CredentialTargetName(string endpointUrl) => CredentialTarget.For(endpointUrl);
@@ -164,6 +165,18 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     {
         get => _selectInTreeOnDoubleClick;
         set => SetField(ref _selectInTreeOnDoubleClick, value);
+    }
+
+    public bool AutoRepackOnSave
+    {
+        get => _autoRepackOnSave;
+        set => SetField(ref _autoRepackOnSave, value);
+    }
+
+    public bool WarnWhenMtpNotOpenedAsContainer
+    {
+        get => _warnWhenMtpNotOpenedAsContainer;
+        set => SetField(ref _warnWhenMtpNotOpenedAsContainer, value);
     }
 
     public string? ErrorText
@@ -192,10 +205,6 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
     public AsyncRelayCommand ApplyToMtpCommand { get; }
 
-    public AsyncRelayCommand RepackCommand { get; }
-
-    public bool ShowRepack => _controller.Source is MtpSource.Container && _controller.IsContainerOutOfDate;
-
     private bool CanApplyToMtp() =>
         !string.IsNullOrWhiteSpace(EndpointUrl) && EndpointUrl != _mtpEndpoint.Url;
 
@@ -203,8 +212,12 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     /// declared in the open document — same baseline <see cref="CanApplyToMtp"/> compares against.</summary>
     private bool CanResetEndpoint() => EndpointUrl != _mtpEndpoint.Url;
 
-    private bool CanRepack() => ShowRepack;
-
+    /// <summary>
+    /// Writes the edited URL into the live document and then asks the editor to save it, so that
+    /// "Write to MTP" means the value reached the file. For a container-backed document the save
+    /// raises DocumentSaved, which is where the repack offer comes from — this method deliberately
+    /// knows nothing about repacking.
+    /// </summary>
     private async Task ApplyToMtpAsync()
     {
         ErrorText = null;
@@ -213,37 +226,14 @@ public sealed class SettingsWindowViewModel : ViewModelBase
         var refreshed = _controller.EndpointCandidates.FirstOrDefault(c => c.ElementId == _mtpEndpoint.ElementId);
         if (refreshed is not null) _mtpEndpoint = refreshed;
 
-        _clearLastSavedManifestPath();
-        OnPropertyChanged(nameof(ShowRepack));
         ApplyToMtpCommand.RaiseCanExecuteChanged();
         ResetEndpointCommand.RaiseCanExecuteChanged();
-        RepackCommand.RaiseCanExecuteChanged();
-    }
 
-    private async Task RepackAsync()
-    {
-        ErrorText = null;
-        var savedPath = _getLastSavedManifestPath();
-        if (savedPath is null)
-        {
-            System.Windows.MessageBox.Show(
-                "Save the document in the editor before repacking.", "Repack container",
-                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-            return;
-        }
-
-        var containerPath = ((MtpSource.Container)_controller.Source!).Path;
-        var confirmed = System.Windows.MessageBox.Show(
-            $"Repack '{System.IO.Path.GetFileName(containerPath)}' from the currently saved document. " +
-            "This publishes all edits made since the container was opened.",
-            "Repack container",
-            System.Windows.MessageBoxButton.OKCancel,
-            System.Windows.MessageBoxImage.Question);
-        if (confirmed != System.Windows.MessageBoxResult.OK) return;
-
-        await _controller.RepackContainerAsync(savedPath, CancellationToken.None);
-        System.Windows.MessageBox.Show("Repack complete.", "Repack container",
-            System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+        // A false return means the host never wired IEditorCommanding — a degradation, not a
+        // failure. Every other unsuccessful outcome throws and reaches ErrorText via the command's
+        // onError hook. Neither is reported as success.
+        if (!_saveDocument())
+            ErrorText = "The endpoint was written to the document. Save in the editor to apply it.";
     }
 
     // Certificates tab
@@ -399,6 +389,8 @@ public sealed class SettingsWindowViewModel : ViewModelBase
             StartInMonitorMode = StartInMonitorMode,
             ConfirmDisruptiveCommands = ConfirmDisruptiveCommands,
             SelectInTreeOnDoubleClick = SelectInTreeOnDoubleClick,
+            AutoRepackOnSave = AutoRepackOnSave,
+            WarnWhenMtpNotOpenedAsContainer = WarnWhenMtpNotOpenedAsContainer,
             SecurityMode = SecurityMode,
             SecurityPolicyUri = SecurityPolicyUri,
             Identity = Identity,

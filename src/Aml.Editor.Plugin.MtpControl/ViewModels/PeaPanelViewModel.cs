@@ -41,14 +41,35 @@ public sealed class PeaPanelViewModel : ViewModelBase
     private string _sessionName = "Aml.Editor.Plugin.MtpControl";
     private string _applicationName = "Aml.Editor.Plugin.MtpControl";
     private int _sessionTimeoutSeconds = 60;
-    private string? _endpointUrlOverride;
-    private string? _lastSavedManifestPath;
 
     /// <summary>The AML path the controller's current document was loaded from, or null when no
     /// document is loaded. Only <see cref="OnDocumentPathChangedSafeAsync"/> writes it, and only
     /// for a load it actually performed — it is the memory that lets the duplicate
     /// <c>ChangeAMLFilePath</c> call the host makes per open be recognised and skipped.</summary>
     private string? _loadedAmlPath;
+
+    /// <summary>
+    /// The document path the non-container notice has already been raised for. Compared against the
+    /// current document in <see cref="RaiseNonContainerNoticeIfNeeded"/>, and **never cleared** —
+    /// that comparison alone is the whole dedup, which is what makes it immune to the order the host
+    /// fires its callbacks in.
+    /// <para>
+    /// Both earlier attempts at this coupled the memory to a lifecycle event and both produced two
+    /// dialogs for one Ctrl+O, because the host loads a single document *twice* per open and can
+    /// interleave other callbacks between those two loads: clearing on load wiped it on the second
+    /// load of the same file, and clearing on close wiped it when the editor raised
+    /// <c>DocumentUnLoaded</c> for the outgoing document mid-swap (which is why the bug only showed
+    /// when a document was already open). Any reset keyed on a lifecycle event has the same flaw —
+    /// do not reintroduce one.
+    /// </para>
+    /// <para>
+    /// Consequence, accepted deliberately: closing a document and reopening the same path in one
+    /// session does not show the notice again. Switching to a different document and back does,
+    /// since the path then differs. The notice is advisory and has its own off switch, so showing it
+    /// once too few beats showing it twice.
+    /// </para>
+    /// </summary>
+    private string? _noticeShownForPath;
 
     /// <summary>Memoized "why can this row not be shown in the tree" verdicts, keyed by
     /// <c>RefId</c>. The verdict is a fact about the *document* — whether it is the editor's live
@@ -135,6 +156,24 @@ public sealed class PeaPanelViewModel : ViewModelBase
     /// <c>ISupportsSelection</c> event — the panel deliberately knows nothing about it.</summary>
     public event EventHandler<string>? SelectInTreeRequested;
 
+    /// <summary>Raised when a loaded document is a valid MTP that this plugin did not extract, and
+    /// therefore cannot repack. Handled in <c>PluginView</c> so MessageBox stays out of the view
+    /// model, matching <see cref="ExpandRequested"/> and <see cref="SelectInTreeRequested"/>.</summary>
+    public event EventHandler? NonContainerMtpLoaded;
+
+    /// <summary>The single decision point for the advisory notice. Safe to call repeatedly and from
+    /// any route — it raises the event at most once per loaded document.</summary>
+    public void RaiseNonContainerNoticeIfNeeded()
+    {
+        if (_controller.Source is not MtpSource.EditorDocument editorDocument) return;
+        if (_controller.Model is null) return;   // not an MTP at all — nothing to advise about
+        if (_noticeShownForPath == editorDocument.Path) return;
+        if (!_settingsStore.Load().WarnWhenMtpNotOpenedAsContainer) return;
+
+        _noticeShownForPath = editorDocument.Path;
+        NonContainerMtpLoaded?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Read fresh on every click, exactly as <see cref="ConfirmDisruptiveCommand"/> reads
     /// its own setting, so the Settings checkbox takes effect the moment Save is pressed.</summary>
     public bool SelectInTreeOnDoubleClick => _settingsStore.Load().SelectInTreeOnDoubleClick;
@@ -192,14 +231,17 @@ public sealed class PeaPanelViewModel : ViewModelBase
     public int SessionTimeoutSeconds { get => _sessionTimeoutSeconds; set => SetField(ref _sessionTimeoutSeconds, value); }
 
     /// <summary>Session-scoped override of the MTP's declared endpoint URL, edited via the Settings
-    /// window's Connection tab (design spec §6.3) — the write-back into the MTP file itself is
-    /// deferred to phase 8.</summary>
+    /// window's Connection tab. The value itself lives on <see cref="PeaController"/> so that it is
+    /// cleared with the rest of the per-document state when the document changes; this is the
+    /// binding surface over it.</summary>
     public string? EndpointUrlOverride
     {
-        get => _endpointUrlOverride;
+        get => _controller.EndpointUrlOverride;
         set
         {
-            if (!SetField(ref _endpointUrlOverride, value)) return;
+            if (_controller.EndpointUrlOverride == value) return;
+            _controller.EndpointUrlOverride = value;
+            OnPropertyChanged();
             OnPropertyChanged(nameof(EndpointUrlText));
         }
     }
@@ -303,12 +345,6 @@ public sealed class PeaPanelViewModel : ViewModelBase
         }
     }
 
-    public string? LastSavedManifestPath => _lastSavedManifestPath;
-
-    public void OnDocumentSaved(string path) => _lastSavedManifestPath = path;
-
-    public void ClearLastSavedManifestPath() => _lastSavedManifestPath = null;
-
     public RelayCommand ArmCommand { get; private set; } = null!;
 
     public RelayCommand DisarmCommand { get; private set; } = null!;
@@ -366,21 +402,23 @@ public sealed class PeaPanelViewModel : ViewModelBase
     {
         try
         {
-            // The host calls ChangeAMLFilePath *twice* per open (see PluginView's field docs,
-            // confirmed against the real editor), and only the first of the pair carries the live
-            // CAEXDocument — DocumentLoaded's capture is consumed and nulled by that first call.
-            // Reloading on the second one would therefore re-parse ~1 MB of XML from disk for
-            // nothing *and*, far worse, replace the editor's live instance with a private parse,
-            // setting IsEditorDocument = false and permanently disabling selection on the ordinary
-            // File > Open path. Recognise that second call — same path, no live document, and the
-            // controller already holding a live editor document for it — and skip it, keeping the
-            // side effect a real load would have had.
+            // The host calls ChangeAMLFilePath *twice* per open, and it is the **second** call that
+            // carries the live CAEXDocument, not the first. The host's order (verified in the SDK
+            // snapshot, ActiveDocumentViewModel.PropagateFileOpenEventToPlugins) is:
+            //   PublishAutomationMLFileAndObject -> our override forwards to ChangeAMLFilePath  (#1)
+            //   DocumentLoaded(document)         -> captured into _pendingLiveDocument
+            //   ChangeAMLFilePath                                                               (#2)
+            // so #1 arrives before DocumentLoaded has fired and loads a private re-parse with
+            // IsEditorDocument = false; #2 then legitimately reloads to swap in the editor's live
+            // instance, which is what makes selection-in-tree work. Both are real loads.
+            // This guard is for a *third* kind of call — same path, no live document, and the
+            // controller already holding the editor's live document for it — which would replace
+            // that live instance with a private parse and permanently disable selection.
             if (liveDocument is null
                 && string.Equals(amlFilePath, _loadedAmlPath, StringComparison.OrdinalIgnoreCase)
                 && _controller.Model is not null
                 && _controller.IsEditorDocument)
             {
-                _lastSavedManifestPath = null;
                 return;
             }
 
@@ -389,9 +427,15 @@ public sealed class PeaPanelViewModel : ViewModelBase
 
             var document = liveDocument ?? CAEXDocument.LoadFromFile(amlFilePath);
             _controller.LoadDocument(document, source, isEditorDocument: liveDocument is not null);
+            // The controller cleared the endpoint override; the selected candidate is the view's
+            // half of the same state and must not survive into a different document either. The
+            // AvailableEndpoints rebuild also drops it from the collection, but relying on the
+            // ComboBox nulling SelectedItem as a side effect is how it stayed stale before.
+            SelectedEndpoint = null;
+            // _noticeShownForPath is deliberately NOT reset here — see its field doc comment.
             _selectInTreeReasonMemo.Clear();
             _loadedAmlPath = amlFilePath;
-            _lastSavedManifestPath = null;
+            RaiseNonContainerNoticeIfNeeded();
         }
         catch (Exception ex)
         {
@@ -408,7 +452,9 @@ public sealed class PeaPanelViewModel : ViewModelBase
             _controller.UnloadDocument();
             _selectInTreeReasonMemo.Clear();
             _loadedAmlPath = null;
-            _lastSavedManifestPath = null;
+            // _noticeShownForPath is deliberately NOT reset here — see its field doc comment. A
+            // close arrives mid-swap when the editor opens one document over another, so clearing
+            // it here re-armed the notice between the incoming document's two loads.
         }
         catch (Exception ex)
         {

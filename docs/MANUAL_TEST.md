@@ -176,38 +176,60 @@ phases 3-6's checks).
     with Reconnect now, and confirm the panel's live-update cadence and the vendor HMI's own
     keep-alive behavior both reflect the new values.
 
-## Phase 8 — endpoint write-back and repack
+## Endpoint write-back and repack-on-save (2026-08-16)
 
-Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
-phases 3-7's checks).
+Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded. Steps 1-3 and 6
+require the **real AML Editor**, not the `PlugInDevelopment_V8` sandbox: the sandbox never implements
+`INotifyAMLDocumentSaved` and never wires `IEditorCommanding`, so neither the save nor the repack
+offer can fire there.
 
-Steps 6-8 require the real AML Editor, not the `PlugInDevelopment_V8` sandbox — the sandbox host never
-implements `INotifyAMLDocumentSaved`, so `DocumentSaved` never fires there and the repack flow cannot be
-exercised end-to-end in it.
+1. "Open MTP file" → `Bohrmodul_new.mtp`. Open Settings ▸ Connection, edit the endpoint, click
+   "Write to MTP". Confirm the editor saves **without** a manual Ctrl+S, exactly one repack prompt
+   appears, and accepting it rewrites the `.mtp` and leaves a `.bak` beside it. Reopen the `.mtp`
+   fresh and confirm the new endpoint is the declared one.
+2. Turn on "Repack the .mtp on every save, without asking" (Settings ▸ Behaviour) and repeat step 1.
+   Confirm no prompt appears and the `.mtp` is rewritten regardless.
+3. Repeat step 1 but cancel the editor's save when it appears. Confirm no repack happens, the
+   document stays dirty with the endpoint written, and the settings window shows "The save was
+   cancelled — the endpoint was written to the document but not saved."
+4. Open a bare `.aml` and then an `.amlx` through the plugin's own picker. Confirm both open in the
+   editor, that **no** new file appears under `%TEMP%\aml.editor.plugin.mtpcontrol\`, and that saving
+   either one never offers a repack.
+5. With `Bohrmodul_new.mtp` open via the plugin, edit something unrelated in the editor's own tree
+   and press Ctrl+S. Confirm the repack prompt appears and publishes that edit — the trigger is the
+   save, not the endpoint.
+6. **Close the editor with unsaved changes to a container-backed document and choose Save.** Confirm
+   the repack prompt appears. If it does not, `DocumentSaved` is not raised from the close-time save
+   prompt: record that in `docs/KNOWN_GAPS.md` as a real limitation rather than working around it.
+7. **Double-notice regression — run both halves, they fail differently.** The host loads a single
+   document *twice* per open (`PublishAutomationMLFileAndObject` → `ChangeAMLFilePath`, then
+   `DocumentLoaded`, then `ChangeAMLFilePath` again) and can interleave other callbacks between
+   those two loads. **Count the dialogs; do not just dismiss them.**
+   - **7a — with no document open:** Ctrl+O an MTP. The notice must appear **exactly once**.
+   - **7b — with a document already open:** Ctrl+O a *different* MTP over it. The notice must appear
+     **exactly once**. This half is the one that regressed independently: opening over an existing
+     document makes the editor raise `DocumentUnLoaded` for the outgoing file mid-swap, and any
+     reset of the shown-for-this-path memory keyed on that event re-arms the notice between the
+     incoming document's two loads. 7a passing tells you nothing about 7b.
 
-1. Click "Open MTP file…", pick `Bohrmodul_new.mtp`. Confirm it opens in the editor and the panel
-   extracts and shows its 5 services, exactly as opening it via the editor's own File > Open does.
-2. Cancel the "Open MTP file…" picker: confirm nothing changes — no document load, no error.
-3. Open a bare `.aml` file directly through the editor's own File > Open (not the plugin's button).
-   Confirm the panel picks it up as normal — this is the `EditorDocument` path, not `Container`.
-4. With `Bohrmodul_new.mtp` opened via the plugin's button, open Settings > Connection. With
-   `WriteEndpointToMtp` off (Behaviour tab), confirm "Apply to MTP" stays disabled no matter what the
-   endpoint field contains.
-5. Turn `WriteEndpointToMtp` back on. Edit the endpoint field and click "Apply to MTP". Confirm no
-   confirmation dialog appears, the editor shows the document as dirty (unsaved-changes indicator),
-   and "Repack container…" becomes visible.
-6. Click "Repack container…" before saving in the editor: confirm it shows "Save the document in the
-   editor before repacking" and does nothing else.
-7. Save the document in the editor (Ctrl+S), then click "Repack container…": confirm the exact
-   confirmation wording ("Repack '<container>' from the currently saved document. This publishes all
-   edits made since the container was opened.") appears, and after confirming, "Repack complete."
-   shows.
-8. Close the document, reopen the just-repacked `.mtp` via "Open MTP file…" fresh, and confirm the
-   endpoint field now shows the edited value — the repack round-tripped correctly. Confirm a `.bak`
-   file sits beside the `.mtp` with the pre-repack bytes.
-9. Repeat steps 4-7 with a bare `.aml` file (not a container): confirm "Apply to MTP" behaves the
-   same way, "Repack container…" never appears (there is no container to repack), and the edited
-   endpoint is visible immediately as an ordinary editor edit needing no repack step.
+   Then switch to another document and back, and confirm it appears once per loaded document, not
+   once per host callback. Turn off "Warn when an MTP is opened outside the plugin" and confirm it
+   stops appearing. Note that closing a document and reopening the *same* path deliberately does not
+   re-show the notice — that is accepted behaviour, not a regression.
+   - **7c — the notice's own "Don't show this notice again" checkbox.** Dismiss the notice once with
+     the box **unticked** (and once via Escape / the title-bar X) and confirm it still appears for
+     the next document — an advisory left unanswered must keep showing. Then tick it and press OK:
+     confirm the notice stops appearing for subsequent documents, **and** that Settings ▸ Behaviour
+     now shows "Warn when an MTP is opened outside the plugin" unchecked. The checkbox writes the
+     same setting the tab does, so the two must agree. Re-tick it in Settings to restore the notice.
+     Known gap, not a regression: if the Settings window is already open when you tick the box,
+     pressing its Save afterwards writes the working copy it captured on open and silently reverts
+     the choice.
+8. With a document already open, deactivate and reactivate the plugin. Confirm the notice appears
+   once.
+9. **Stale-endpoint regression.** Open MTP A, override its endpoint in Settings and save, then open
+   MTP B. Confirm the panel header shows B's declared endpoint and not A's override, and that
+   pressing Connect uses B's.
 
 ## Open MTP file — preflight, parse validation, and echo guard (2026-08-06 porting)
 

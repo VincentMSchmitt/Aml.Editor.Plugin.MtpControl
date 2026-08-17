@@ -24,6 +24,8 @@ public class PluginSettingsTests : IDisposable
         Assert.True(settings.StartInMonitorMode);
         Assert.True(settings.ConfirmDisruptiveCommands);
         Assert.True(settings.SelectInTreeOnDoubleClick);
+        Assert.False(settings.AutoRepackOnSave);
+        Assert.True(settings.WarnWhenMtpNotOpenedAsContainer);
 
         Assert.Equal(MessageSecurityMode.None, settings.SecurityMode);
         Assert.Equal(SecurityPolicies.None, settings.SecurityPolicyUri);
@@ -55,6 +57,8 @@ public class PluginSettingsTests : IDisposable
         {
             StartInMonitorMode = false,
             ConfirmDisruptiveCommands = false,
+            AutoRepackOnSave = true,
+            WarnWhenMtpNotOpenedAsContainer = false,
             SecurityMode = MessageSecurityMode.SignAndEncrypt,
             SecurityPolicyUri = SecurityPolicies.Basic256Sha256,
             Identity = IdentityKind.UserName,
@@ -77,6 +81,8 @@ public class PluginSettingsTests : IDisposable
         var reloaded = store.Load();
         Assert.False(reloaded.StartInMonitorMode);
         Assert.False(reloaded.ConfirmDisruptiveCommands);
+        Assert.True(reloaded.AutoRepackOnSave);
+        Assert.False(reloaded.WarnWhenMtpNotOpenedAsContainer);
 
         Assert.Equal(MessageSecurityMode.SignAndEncrypt, reloaded.SecurityMode);
         Assert.Equal(SecurityPolicies.Basic256Sha256, reloaded.SecurityPolicyUri);

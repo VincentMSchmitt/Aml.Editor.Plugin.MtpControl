@@ -72,4 +72,16 @@ public class MtpContainerReaderTests
             File.Delete(notAZip);
         }
     }
+
+    [Theory]
+    [InlineData("C:\\some\\module.mtp", true)]
+    [InlineData("C:\\some\\module.MTP", true)]
+    [InlineData("C:\\some\\module.amlx", false)]
+    [InlineData("C:\\some\\module.aml", false)]
+    [InlineData("C:\\some\\module.zip", false)]
+    [InlineData("C:\\some\\module", false)]
+    public void IsMtpContainer_is_true_only_for_the_mtp_extension(string path, bool expected)
+    {
+        Assert.Equal(expected, new MtpContainerReader().IsMtpContainer(path));
+    }
 }
