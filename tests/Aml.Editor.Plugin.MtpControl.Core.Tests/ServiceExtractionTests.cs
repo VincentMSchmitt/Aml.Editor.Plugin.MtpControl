@@ -1,6 +1,6 @@
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Engine.CAEX;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -14,9 +14,9 @@ public class ServiceExtractionTests
     }
 
     [Fact]
-    public void Bohrmodul_yields_its_five_services()
+    public void DrillingModule_yields_its_five_services()
     {
-        var model = Extract(FixtureLoader.Bohrmodul());
+        var model = Extract(FixtureLoader.DrillingModule());
 
         Assert.Equal(5, model.Services.Count);
         Assert.Equal(
@@ -26,9 +26,9 @@ public class ServiceExtractionTests
     }
 
     [Fact]
-    public void Bohrmodul_yields_seven_procedures_across_those_services()
+    public void DrillingModule_yields_seven_procedures_across_those_services()
     {
-        var model = Extract(FixtureLoader.Bohrmodul());
+        var model = Extract(FixtureLoader.DrillingModule());
 
         Assert.Equal(7, model.Services.Sum(s => s.Procedures.Count));
     }
@@ -36,7 +36,7 @@ public class ServiceExtractionTests
     [Fact]
     public void Procedures_carry_their_id_and_self_completing_flag()
     {
-        var model = Extract(FixtureLoader.Bohrmodul());
+        var model = Extract(FixtureLoader.DrillingModule());
 
         var moveX = model.Services.Single(s => s.ElementName == "MTP_GVL_MoveX_Axis");
         Assert.Equal(2, moveX.Procedures.Count);
@@ -55,7 +55,7 @@ public class ServiceExtractionTests
     [Fact]
     public void Services_carry_the_RefID_that_links_them_to_their_instance()
     {
-        var model = Extract(FixtureLoader.Bohrmodul());
+        var model = Extract(FixtureLoader.DrillingModule());
 
         var moveX = model.Services.Single(s => s.ElementName == "MTP_GVL_MoveX_Axis");
         Assert.Equal("a26f44aa-bf00-4acb-9936-2a8ff54177f6", moveX.RefId);
@@ -63,9 +63,9 @@ public class ServiceExtractionTests
     }
 
     [Fact]
-    public void Stempelmodul_yields_its_single_service_and_procedure()
+    public void StampingModule_yields_its_single_service_and_procedure()
     {
-        var model = Extract(FixtureLoader.Stempelmodul());
+        var model = Extract(FixtureLoader.StampingModule());
 
         var only = Assert.Single(model.Services);
         Assert.Single(only.Procedures);
@@ -74,17 +74,18 @@ public class ServiceExtractionTests
     [Fact]
     public void ModuleName_comes_from_the_ModuleTypePackage_element_name()
     {
-        // Verified directly against the fixture: examples/Bohrmodul_new.aml:35 declares
-        // <InternalElement Name="Bohrmodul" ... RefBaseSystemUnitPath="MTPSUCLib/ModuleTypePackage">.
-        var model = Extract(FixtureLoader.Bohrmodul());
+        // The fixture's file was anglicised (DrillingModule.aml); its CAEX module identity is
+        // unchanged from the original export, so the expected value here is still German.
+        var model = Extract(FixtureLoader.DrillingModule());
 
-        Assert.Equal("Bohrmodul", model.ModuleName);
+        const string expectedModuleName = "Bohrmodul";
+        Assert.Equal(expectedModuleName, model.ModuleName);
     }
 
     [Fact]
     public void The_endpoint_is_carried_on_the_model()
     {
-        var model = Extract(FixtureLoader.Bohrmodul());
+        var model = Extract(FixtureLoader.DrillingModule());
 
         var endpoint = Assert.Single(model.EndpointCandidates);
         Assert.Equal("opc.tcp://localhost:4840", endpoint.Url);

@@ -22,9 +22,11 @@ Same split as the sibling plugin. Development happens **in WSL**, but the WPF pr
 |---|---|---|
 | `src/Aml.Editor.Plugin.MtpControl.Core` | `net8.0` | All logic: MTP extraction, OPC UA connection, PEA controller, state machine, endpoint writers, settings. No WPF, no editor contract. `IsPackable=false`. |
 | `src/Aml.Editor.Plugin.MtpControl` | `net8.0-windows7.0`, WPF | The plugin shell: docked `PluginView`, view models, settings window, certificate-trust prompt, Windows credential store, theming. References Core as a `ProjectReference` and bundles its DLL into the `.nupkg`. |
-| `tests/Aml.Editor.Plugin.MtpControl.Core.Tests` | `net9.0` | xUnit tests for Core only. The WPF shell has no automated coverage — see Manual Testing. |
+| `tests/Aml.Editor.Plugin.MtpControl.Core.Tests` | `net8.0` | xUnit tests for Core only. The WPF shell has no automated coverage — see Manual Testing. |
 
 Core subfolders: `Connection` (OPC UA session, node resolution, trust decision seam), `Containers` (preflight, container read, repack, temp workspace), `Credentials`, `Editor`, `Endpoint` (resolve + write back), `Mtp` (extraction, `PeaModel`, conformance), `Pea` (`PeaController`), `Progress`, `ServiceState` (VDI 2658 Blatt 4 model), `Settings`, `Trust`.
+
+Root-level `LICENSE`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md` carry the standard repository documentation; `docs/known-gaps.md` and `docs/manual-test.md` hold the project-specific record (see below).
 
 ## Build & Test
 
@@ -56,13 +58,13 @@ The reason is the host: the AML Editor's plugin source directory and the sandbox
 
 Because the output now lands outside the repo, nothing here needs a `.gitignore` entry for it. See the packaging rules below for how the path is set and why it is not `$(SolutionDir)`-based.
 
-Live-server tests are skipped unless `MTPCONTROL_TEST_ENDPOINT` names a reachable OPC UA server (`LiveServerFactAttribute`; `MTPCONTROL_TEST_USER`/`MTPCONTROL_TEST_PASSWORD` for the username-identity case). The suite measured **435 passed / 11 skipped** — the skips are the live-server tests plus the security modes the development soft-PLC cannot offer (see Manual Testing).
+Live-server tests are skipped unless `MTPCONTROL_TEST_ENDPOINT` names a reachable OPC UA server (`LiveServerFactAttribute`; `MTPCONTROL_TEST_USER`/`MTPCONTROL_TEST_PASSWORD` for the username-identity case). Run `dotnet test tests/Aml.Editor.Plugin.MtpControl.Core.Tests` for the current pass/skip counts rather than trusting a number recorded here — it drifts. The skips are the live-server tests plus the security modes the development soft-PLC cannot offer (see Manual Testing).
 
-The test project links `examples/*.aml` and `examples/*.mtp` into its output as `Fixtures/` rather than keeping a second 21 MB copy under `tests/`.
+The test project's fixtures live at `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Fixtures/`: `DrillingModule.aml`/`.mtp` (5 services, 7 procedures, 447 `OPCUAItem` interfaces — the primary fixture, and the one the manual tests run against) and `StampingModule.aml`/`.mtp` (the minimal case). The CAEX module identity inside `DrillingModule` is still `Bohrmodul` — only the file name changed to match the anonymised fixture set. `docs/known-gaps.md` records why the broader sixteen-fixture vendor-dialect regression net that used to sit alongside these two is gone.
 
 ## Plugin Versioning
 
-Bump `<Version>` in `src/Aml.Editor.Plugin.MtpControl/Aml.Editor.Plugin.MtpControl.csproj` (currently `1.0.0`) on **every** change that produces a new package. This is required, not optional: the AML Editor only picks up a plugin when its package version changes. Reinstall a rebuilt package under the version already installed and the editor keeps serving the *previous* build — the sandbox/editor test then silently exercises a stale DLL and the change looks like it did nothing.
+Bump `<Version>` in `src/Aml.Editor.Plugin.MtpControl/Aml.Editor.Plugin.MtpControl.csproj` on **every** change that produces a new package. This is required, not optional: the AML Editor only picks up a plugin when its package version changes. Reinstall a rebuilt package under the version already installed and the editor keeps serving the *previous* build — the sandbox/editor test then silently exercises a stale DLL and the change looks like it did nothing.
 
 | Part | Bump it for |
 |---|---|
@@ -78,7 +80,7 @@ The `.csproj` is the only place to edit. `PluginVersion.cs` reads `AssemblyInfor
 
 `PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotifyAMLDocumentSaved, IEditorCommanding, ISupportsThemes, IToolBarIntegration, ISupportsSelection` — a docked panel (`DockPositionEnum.DockRight`, `IsReactive = true`) plus three menu commands (Open MTP file, Settings, About) and one editor-toolbar button.
 
-`ISupportsSelection` is the panel→editor direction only: a service row points the editor's own tree at the `Service` element it was extracted from, through a context-menu item or a settings-gated double-click. The host compares document identity and drops a mismatch in silence, so availability is decided *before* the gesture is offered — that is what `PeaController.IsEditorDocument` is for. `ChangeSelectedObject` stays an empty override: the editor deliberately does not drive the panel. See `docs/superpowers/specs/2026-08-15-service-selection-in-editor-design.md`.
+`ISupportsSelection` is the panel→editor direction only: a service row points the editor's own tree at the `Service` element it was extracted from, through a context-menu item or a settings-gated double-click. The host compares document identity and drops a mismatch in silence, so availability is decided *before* the gesture is offered — that is what `PeaController.IsEditorDocument` is for. `ChangeSelectedObject` stays an empty override: the editor deliberately does not drive the panel.
 
 Two acquisition routes: the **Open MTP file** picker and simply **following the editor** via
 `DocumentLoaded`/`ChangeAMLFilePath`. The picker branches on extension — only `.mtp` is preflighted,
@@ -104,7 +106,7 @@ Temp copies of extracted AML live in a per-process session folder under `%TEMP%\
 
 ### Model extraction (`Mtp/MtpModelExtractor`, `Mtp/ConformanceChecker`)
 
-Turns a `CAEXDocument` into a `PeaModel { ModuleName, Services[], EndpointCandidates[], Warnings }`. Resolution is by `RefBaseSystemUnitPath` plus GUID reference link, **never** document position: `ModuleTypePackage` → `ServiceSet` → `AspectSetReference` GUID → the `InstanceHierarchy` with that `ID` → `MTPServiceSUCLib/Service` elements; a `ServiceControl` in `CommunicationSet/InstanceList` matches its `Service` when their `RefID` attribute *values* are equal (not by element `ID`, not by name). Variables are `IDLinkAttributeType` attributes pointing at `OPCUAItem` external interfaces carrying `Identifier`, `Namespace` and `Access`. The full verified chain is §3.4 of the main design spec. `Warnings` are degradations, not failures — an unresolvable link still extracts, and the panel renders that service or procedure as present-but-uncontrollable with the reason shown. (They are free text today; `docs/KNOWN_GAPS.md` flags that a structured reason code is needed before any UI branches on them.)
+Turns a `CAEXDocument` into a `PeaModel { ModuleName, Services[], EndpointCandidates[], Warnings }`. Resolution is by `RefBaseSystemUnitPath` plus GUID reference link, **never** document position: `ModuleTypePackage` → `ServiceSet` → `AspectSetReference` GUID → the `InstanceHierarchy` with that `ID` → `MTPServiceSUCLib/Service` elements; a `ServiceControl` in `CommunicationSet/InstanceList` matches its `Service` when their `RefID` attribute *values* are equal (not by element `ID`, not by name). Variables are `IDLinkAttributeType` attributes pointing at `OPCUAItem` external interfaces carrying `Identifier`, `Namespace` and `Access`. The full verified chain is §3.4 of the main design spec. `Warnings` are degradations, not failures — an unresolvable link still extracts, and the panel renders that service or procedure as present-but-uncontrollable with the reason shown. (They are free text today; `docs/known-gaps.md` flags that a structured reason code is needed before any UI branches on them.)
 
 `ConformanceChecker` scans independently of the extraction chain, because the most severe deviations break that chain at its first hop. The extractor deliberately does **not** learn vendor dialects — a non-conformant file gets an explanation, not a workaround, which is also what keeps this plugin consistent with MtpVerification's purpose.
 
@@ -113,7 +115,7 @@ Turns a `CAEXDocument` into a `PeaModel { ModuleName, Services[], EndpointCandid
 Built directly on `OPCFoundation.NetStandard.Opc.Ua.Client` 1.5.377.21. No fluent builder: `PeaConnection` takes a `PeaConnectionOptions` record and exposes `ConnectAsync` / `DisconnectAsync` / `SubscribeAsync` / `ReadAsync` / `WriteAsync<T>`. `ReadAsync` returns `DataValue`, not a generic `T`, because a generic read would discard the `StatusCode` the staleness rule depends on.
 
 - **Configuration is built in code**, no XML file. The four PKI stores (own / trusted / issuer / rejected) live under `%APPDATA%\Aml.Editor.Plugin.MtpControl\pki` — see `PkiPaths.Default`.
-- **Certificate trust** goes through the Core interface `ICertificateTrustDecider` (reject / accept once / trust permanently). The WPF implementation is `WpfCertificateTrustDecider` (`RejectingTrustDecider` is an always-reject placeholder from before the modal existed, now referenced by nothing). `PeaConnection.OnCertificateValidation` blocks on the decision with `GetAwaiter().GetResult()` because the SDK's `CertificateValidation` event has no async form — the decider must marshal to its own Dispatcher internally. This is recorded and accepted in `docs/KNOWN_GAPS.md`; there is no alternative to offer a security layer.
+- **Certificate trust** goes through the Core interface `ICertificateTrustDecider` (reject / accept once / trust permanently). The WPF implementation is `WpfCertificateTrustDecider` (`RejectingTrustDecider` is an always-reject placeholder from before the modal existed, now referenced by nothing). `PeaConnection.OnCertificateValidation` blocks on the decision with `GetAwaiter().GetResult()` because the SDK's `CertificateValidation` event has no async form — the decider must marshal to its own Dispatcher internally. This is recorded and accepted in `docs/known-gaps.md`; there is no alternative to offer a security layer.
 - **Namespace resolution** (`NodeIdResolver`) happens at connect time and is never cached across sessions, because namespace indices shift between server restarts. It is a pure function over a `NamespaceTable` — deliberately, so the riskiest logic in the layer is unit-testable with no server. Each node reports whether it resolved by URI, by a baked-in index, or not at all (`NodeResolutionReport`); a baked-in index is the failure mode where reads silently hit the wrong node.
 - **Two failure modes, two mechanisms**: initial connect is a retry loop owned by `PeaConnection` with its own backoff; a runtime drop is handled by the SDK's `SessionReconnectHandler` off `Session.KeepAlive`, with separate timing, so a slow initial backoff never throttles recovery.
 - `CertificateTrustStore` (Core `Trust/`) reads and promotes entries in those same stores through the SDK's own `ICertificateStore`, never by touching files directly, so it cannot drift from what the SDK wrote.
@@ -129,9 +131,11 @@ Built directly on `OPCFoundation.NetStandard.Opc.Ua.Client` 1.5.377.21. No fluen
 - Only the `*Op` variants are written (`CommandOp`, `ProcedureOp`, `StateOffOp`/`StateOpOp`/`StateAutOp`, `SrcIntOp`/`SrcExtOp`). `ProcedureOp` is written as `uint`; an `Int32` variant gets `BadTypeMismatch` from the PLC.
 - **Staleness is bad quality only**, not a time window: under change-based publishing a service can legitimately sit unchanged for minutes. A dead link is caught by the session keep-alive instead.
 
-`ServiceStateMachine` (Core `ServiceState/`) encodes VDI/VDE/NAMUR 2658 Blatt 4 figure 3 — which states are transient and which command may be issued from which set of states. The layers are encoded as **sets**, not ordered ranges, because layer 2 steps down to include `Unholding` while leaving `Held`/`Holding` in layer 3. It answers *scope* only; whether a command is permitted right now always comes from the live `CommandEn` mask, so a wrong entry here can only hide a command, never enable a refused one. Layer memberships were measured off the figure, not read from machine-readable text — recorded in `docs/KNOWN_GAPS.md`.
+`ServiceStateMachine` (Core `ServiceState/`) encodes VDI/VDE/NAMUR 2658 Blatt 4 figure 3 — which states are transient and which command may be issued from which set of states. The layers are encoded as **sets**, not ordered ranges, because layer 2 steps down to include `Unholding` while leaving `Held`/`Holding` in layer 3. It answers *scope* only; whether a command is permitted right now always comes from the live `CommandEn` mask, so a wrong entry here can only hide a command, never enable a refused one. Layer memberships were measured off the figure, not read from machine-readable text — recorded in `docs/known-gaps.md`.
 
 ### Panel and view models (WPF)
+
+**Where XAML lives.** `Views/` holds every top-level surface: the four `MetroWindow`s (`AboutWindow`, `SettingsWindow`, `CertificateTrustPromptWindow`, `NonContainerNoticeWindow`) and `PluginView`, the `PluginViewBase` the editor docks. `Controls/` holds reusable `UserControl`s together with the non-view helpers that serve them. The rule is *every **window** lives in `Views/`* — not every `.xaml`. So `Controls/StateMachineView.xaml` is correctly placed: it is a `UserControl` embedded in `PluginView`, not a screen, and it is paired with `StateMachineLayout.cs`. Do not "tidy" it into `Views/` — that breaks `PluginView.xaml`'s `xmlns:controls` and splits the control from its layout. The sibling MtpVerification plugin has no `Controls/` folder because it has no user controls; that asymmetry is deliberate.
 
 `PeaPanelViewModel` is a Dispatcher-marshalled projection of `PeaController` with no decoding logic of its own — the single place in the plugin that touches the UI thread from a callback that might not be on it. Panel bodies are keyed off controller state (Idle / Connecting / Connected-with-services / Connected-with-none / Faulted, the last offering a Certificate Manager link when the failure is certificate-related). `Controls/StateMachineView` + `StateMachineLayout` draw the Blatt 4 machine as the per-service command surface; layout is a view concern and stays out of Core.
 
@@ -164,36 +168,43 @@ Passwords are never in `settings.json`. Username/password goes to Windows Creden
 - **Framework:** `net8.0-windows7.0` (WPF, Windows-only)
 - **Contract:** `Aml.Editor.Plugin.Contract` 4.3.0; `Aml.Engine` 4.5.0; `MahApps.Metro` 3.0.0-rc0529
 
-### Packaging rules (all in the `.csproj`, don't casually change)
+### Packaging rules (mostly in the `.csproj`; don't casually change either)
 
 - `<EnableDynamicLoading>true</EnableDynamicLoading>`.
 - Every `Aml.*` / `MahApps.Metro*` `PackageReference` has `PrivateAssets="all"` **and** `<ExcludeAssets>runtime</ExcludeAssets>` — the host provides these; bundling them breaks loading.
 - `PackageTags` must include **`AMLEditorPlugin.Net`**, without which the Plugin Manager silently never lists the plugin.
 - The `CopyProjectReferencesToPackage` target bundles **every** copy-local reference, not just `Core.dll` — the whole OPC UA SDK dependency tree (BitFaster.Caching, Newtonsoft.Json, …). Unlike MtpVerification's Core, this Core has real runtime dependencies the host does not provide. **Confirmed 2026-08-07: the real editor's loader does not restore missing dependencies and hangs indefinitely on "Loading Plugins…" instead of failing loudly.** That silent hang is what this target exists to prevent.
 - `{AssemblyName}.deps.json` is packed into `lib/<tfm>/` via an explicit `<None Include=…>`. There is deliberately **no `Condition`** on it: items in a static `ItemGroup` are evaluated before Build produces the file, so an `Exists()` guard silently drops it on every clean build.
-- `docs/KNOWN_GAPS.md` records that the packed `deps.json` names nine runtime assemblies not bundled inside the package — read that entry before "fixing" it.
-- `BaseOutputPath`/`PackageOutputPath` redirect the whole build output to `<workspace>\Plugins\Aml.Editor.Plugin.MtpControl\<Config>\<tfm>\` — three `..` segments up from `src\<Project>`, so it lands beside the sibling plugin's output (see Build & Test). They are anchored on `$(MSBuildThisFileDirectory)`, deliberately **not** `$(SolutionDir)` — that variable is only defined when MSBuild is driven by the `.sln`, so a `$(SolutionDir)`-based path silently collapses to a project-relative `build\Plugins\...` whenever the `.csproj` is built directly and the output lands somewhere different depending on how the build was invoked. `PackageOutputPath` is spelled out separately because its SDK default is `$(OutputPath)` as it stands *before* the TFM is appended, which would drop the `.nupkg` a directory above the DLL. The `deps.json` `<None Include="$(OutputPath)...">` item follows `OutputPath` automatically and still carries no `Condition`.
+- `docs/known-gaps.md` records that the packed `deps.json` names nine runtime assemblies not bundled inside the package — read that entry before "fixing" it.
+- **Package versions are centrally managed** in `Directory.Packages.props` (`ManagePackageVersionsCentrally=true`) — add or bump a `<PackageVersion>` there, not a version attribute on the `<PackageReference>` in the `.csproj`.
+- `BaseOutputPath`/`PackageOutputPath` redirect the whole build output to `<workspace>\Plugins\Aml.Editor.Plugin.MtpControl\<Config>\<tfm>\` — three `..` segments up from `src\<Project>`, so it lands beside the sibling plugin's output (see Build & Test). They are **not** set in the `.csproj`: `BaseOutputPath` lives in this repo's `Directory.Build.props`, `PackageOutputPath` in `Directory.Build.targets` (it needs `$(TargetFramework)`, which isn't populated yet when `Directory.Build.props` is imported). Both are anchored on `$(MSBuildThisFileDirectory)`, deliberately **not** `$(SolutionDir)` — that variable is only defined when MSBuild is driven by the `.sln`, so a `$(SolutionDir)`-based path silently collapses to a project-relative `build\Plugins\...` whenever the `.csproj` is built directly and the output lands somewhere different depending on how the build was invoked. `PackageOutputPath` is spelled out separately because its SDK default is `$(OutputPath)` as it stands *before* the TFM is appended, which would drop the `.nupkg` a directory above the DLL. The `deps.json` `<None Include="$(OutputPath)...">` item follows `OutputPath` automatically and still carries no `Condition`.
 
-## Examples / fixtures
+## Fixtures
 
-`examples/` holds 26 files — 16 distinct real vendor MTPs, ten of them in both `.aml` and `.mtp` form. `Bohrmodul_new` (5 services, 7 procedures, 447 `OPCUAItem` interfaces) is the primary fixture and the one the manual tests run against; `Stempelmodul` is the minimal case. `ExtractionMatrixTests` is the authoritative record of what each file yields — the measured numbers are asserted deliberately, including the six files that yield no services and the four `SeparatorType` files that yield services but no procedures. Those numbers record what a conformant reader legitimately produces from a non-conformant file and must **not** be "fixed" by teaching the extractor vendor dialects.
+Fixtures live at `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Fixtures/`: `DrillingModule.aml`/`.mtp` (5 services, 7 procedures, 447 `OPCUAItem` interfaces — the primary fixture, and the one the manual tests run against) and `StampingModule.aml`/`.mtp` (the minimal case), both fully conformant. `ExtractionMatrixTests` and `ConformanceCheckerTests` are the authoritative record of what each yields.
 
-## Written record: specs, plans, design mockups
+A broader sixteen-fixture set — including vendor and customer exports with non-conformant dialects (`SeparatorType`, the BP/KW/RP dialect-C family, `Compressor`, `Electrolyzer`, `Rectifier`, `WaterTreatment`) — used to give this suite real regression coverage of vendor deviations. Those fixtures embedded real plant OPC UA endpoints and vendor module structure and could not be released, so they and the 72 test cases they backed were deleted; see `docs/known-gaps.md`. Do **not** try to restore that coverage by teaching the extractor vendor dialects — a non-conformant file getting an explanation instead of a workaround is deliberate (see Model extraction, above).
 
-- `docs/superpowers/specs/2026-07-28-mtp-control-plugin-design.md` — the overall design and the first thing to read. Scope and non-scope, the verified extraction chain, the connection layer, the control surface and safety rules, the testing strategy, the eight implementation phases, and §11's list of decisions deliberately not taken (no mock OPC UA server, no port of GUIverse's connector, no shared plugin package). §2 records why the `Aml.Editor.PluginKit` shared-package idea was built and then parked, and why infrastructure is knowingly duplicated across repos instead.
-- Nine further specs in `docs/superpowers/specs/` and twelve plans in `docs/superpowers/plans/` cover the phases individually (OPC UA connection, commands/arming, read-only panel, security UI, settings window, endpoint write-back, open-MTP-file porting, panel UI redesign, header controls). Check for a dated spec+plan pair before assuming a feature's design intent is undocumented.
-- `docs/design/panel-redesign/*.html` — five rendered mockups (layout, interaction, theming, service state machine, panel state machine). `StateMachineLayout` names `state-machine.html` as the reference its box positions match, and the redesign spec's contrast tables were worked out alongside these pages.
-- `.superpowers/sdd/` holds task briefs and reports from one past session; it is git-ignored and not a place to write conclusions.
+## `spec §…` citations in source comments
+
+Many comments in `src/` and `tests/` cite a section number — `spec §3.4`, `design spec §2.2`, `parent
+spec §4.2`, and similar — pointing at the design specs and phase plans that drove this plugin's
+implementation. Those documents were retired in the 2026-08-17 repository cleanup (see `CHANGELOG.md`
+and `docs/known-gaps.md`), so the section numbers are no longer resolvable anywhere in this repo. They
+were deliberately left in place rather than stripped: the surrounding prose still stands on its own,
+and rewriting ~90 citations across 41 files was judged higher-risk churn than the citations themselves.
+The specs survive only outside this repo, in the pre-rewrite bundles at
+`/mnt/c/Dev/AMLEditor-Plugins-baseline-2026-08-17/`.
 
 ## Manual Sandbox Testing
 
-The WPF shell and everything below `IPeaConnection` — real sessions, subscriptions, certificate handling, reconnect — have **no automated coverage**. `docs/MANUAL_TEST.md` is the checklist and must be run by hand on Windows against a CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded, after any change touching the shell, the connection layer or the command path. This is called out in `docs/KNOWN_GAPS.md` as the largest single risk in the design; keep the `IPeaConnection` seam sharp so the untested surface stays small.
+The WPF shell and everything below `IPeaConnection` — real sessions, subscriptions, certificate handling, reconnect — have **no automated coverage**. `docs/manual-test.md` is the checklist and must be run by hand on Windows against a CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded, after any change touching the shell, the connection layer or the command path. This is called out in `docs/known-gaps.md` as the largest single risk in the design; keep the `IPeaConnection` seam sharp so the untested surface stays small.
 
 Known limitation of the development environment: the free CODESYS symbolic OPC UA server advertises only `None`/`None`, so the `Sign` and `SignAndEncrypt` tests detect this and skip rather than fail. Exercising those modes needs the licensed CODESYS OPC UA Server package.
 
 For sandbox loading, the AML Editor SDK snapshot lives outside this repo at `../References/AML Foundation/Aml.Editor.Plugin.Sdk` — see that folder's `CLAUDE.md` and the sibling plugin's notes on the sandbox host's folder-picker behaviour. Point that picker at `..\Plugins\` (the workspace-level folder) to load this plugin and its sibling together, or at `..\Plugins\Aml.Editor.Plugin.MtpControl\Release\net8.0-windows7.0\` for this one alone — that folder holds the `.nupkg` and the matching DLLs side by side.
 
-`docs/KNOWN_GAPS.md` is the record of deliberately deferred review findings (no trusted-issuer store UI, no `.pfx` password prompt, no reentrancy guard on `ConnectAsync`, `MtpContext.ModuleName` being misleading, and more). Check it before assuming a rough edge is undiscovered.
+`docs/known-gaps.md` is the record of deliberately deferred review findings (no trusted-issuer store UI, no `.pfx` password prompt, no reentrancy guard on `ConnectAsync`, `MtpContext.ModuleName` being misleading, and more). Check it before assuming a rough edge is undiscovered.
 
 ## Second Brain (Obsidian Vault)
 
@@ -240,7 +251,3 @@ Domain background this plugin leans on more than its sibling does:
 | `02 - Areas/MTP/MTP Aspects.md` | The aspect model, and which aspects v1 deliberately ignores |
 | `02 - Areas/MTP/PEA POL and S88 Concepts.md` | PEA/POL/S88 vocabulary and the service state model |
 | `02 - Areas/MTP/Semodia MTP Platform.md` | Background on the sibling plugin's cloud API — not used here |
-
-## Planning workflow (superpowers)
-
-Non-trivial features go through `superpowers:brainstorming` → `superpowers:writing-plans` before implementation; the resulting dated spec/plan pairs live in `docs/superpowers/`. Follow that route rather than implementing straight from a conversation.

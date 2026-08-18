@@ -9,8 +9,8 @@ internal static class FixtureLoader
     internal static CAEXDocument Load(string name) => CAEXDocument.LoadFromFile(Path(name));
 
     /// <summary>The 5-service, 7-procedure module. The primary conformant fixture.</summary>
-    internal static CAEXDocument Bohrmodul() => Load("Bohrmodul_new.aml");
+    internal static CAEXDocument DrillingModule() => Load("DrillingModule.aml");
 
     /// <summary>The minimal 1-service, 1-procedure conformant module.</summary>
-    internal static CAEXDocument Stempelmodul() => Load("Stempelmodul.aml");
+    internal static CAEXDocument StampingModule() => Load("StampingModule.aml");
 }

@@ -7,7 +7,7 @@ namespace Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 ///
 /// <b>Provisional:</b> 0 = Operator, 1 = Automatic, per VDI/VDE 2658 Blatt 4's channel semantics —
 /// not yet cross-checked against a live PEA (design spec §2.3). Verify against the vendor HMI in
-/// manual testing (docs/MANUAL_TEST.md) and correct this mapping if it disagrees. An unrecognised
+/// manual testing (docs/manual-test.md) and correct this mapping if it disagrees. An unrecognised
 /// value is never guessed, matching <see cref="ServiceStateInfo"/>'s rule.
 /// </summary>
 public readonly record struct ChannelInfo(uint Value, string DisplayName, bool IsRecognised)

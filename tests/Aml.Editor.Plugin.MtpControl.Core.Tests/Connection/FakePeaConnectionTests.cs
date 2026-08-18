@@ -1,13 +1,13 @@
-using Xunit;
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Opc.Ua;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
 public class FakePeaConnectionTests
 {
-    private static PeaModel Model() => MtpModelExtractor.Extract(FixtureLoader.Stempelmodul()).Value!;
+    private static PeaModel Model() => MtpModelExtractor.Extract(FixtureLoader.StampingModule()).Value!;
 
     [Fact]
     public async Task It_starts_disconnected_and_reports_transitions()

@@ -126,7 +126,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
     }
 
     /// <summary>Single-expand: setting this collapses whichever row was open. Holding one field
-    /// rather than two is also what fixes the KNOWN_GAPS item where the selected row survived its
+    /// rather than two is also what fixes the known-gaps.md item where the selected row survived its
     /// own service disappearing from the model.</summary>
     public ServiceRowViewModel? ExpandedService
     {
@@ -559,7 +559,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
 
         if (_controller.Model is null || _controller.Snapshot is not { } snapshot)
         {
-            // Clearing Services without clearing the expansion is how the KNOWN_GAPS orphan came
+            // Clearing Services without clearing the expansion is how the known-gaps.md orphan came
             // back: the row object survives in ExpandedService with IsExpanded still true, and the
             // next document to load renders its body against a service that no longer exists.
             Services.Clear();
@@ -586,7 +586,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
         for (var i = Services.Count - 1; i >= 0; i--)
             if (!currentRefIds.Contains(Services[i].RefId)) Services.RemoveAt(i);
 
-        // The expanded row must not outlive the service it describes (KNOWN_GAPS).
+        // The expanded row must not outlive the service it describes (known-gaps.md).
         if (ExpandedService is { } expanded && !currentRefIds.Contains(expanded.RefId))
             ExpandedService = null;
 

@@ -12,18 +12,18 @@ public class MtpContainerReaderTests
     {
         var reader = new MtpContainerReader();
 
-        Assert.True(reader.IsBareAmlFile("whatever/Stempelmodul.aml"));
-        Assert.True(reader.IsBareAmlFile("whatever/Stempelmodul.AML"));
-        Assert.False(reader.IsBareAmlFile("whatever/Stempelmodul.mtp"));
-        Assert.False(reader.IsBareAmlFile("whatever/Stempelmodul.amlx"));
+        Assert.True(reader.IsBareAmlFile("whatever/StampingModule.aml"));
+        Assert.True(reader.IsBareAmlFile("whatever/StampingModule.AML"));
+        Assert.False(reader.IsBareAmlFile("whatever/StampingModule.mtp"));
+        Assert.False(reader.IsBareAmlFile("whatever/StampingModule.amlx"));
     }
 
     [Fact]
     public void Read_parses_a_bare_aml_file()
     {
-        var context = new MtpContainerReader().Read(Fixture("Stempelmodul.aml"));
+        var context = new MtpContainerReader().Read(Fixture("StampingModule.aml"));
 
-        Assert.Equal(Fixture("Stempelmodul.aml"), context.ContainerPath);
+        Assert.Equal(Fixture("StampingModule.aml"), context.ContainerPath);
         Assert.Equal("ModuleTypePackage", context.ModuleName);
         Assert.False(string.IsNullOrWhiteSpace(context.CaexVersion));
         Assert.True(context.AspectCount > 0);
@@ -32,7 +32,7 @@ public class MtpContainerReaderTests
     [Fact]
     public void Read_parses_the_manifest_inside_an_mtp_container()
     {
-        var context = new MtpContainerReader().Read(Fixture("Stempelmodul.mtp"));
+        var context = new MtpContainerReader().Read(Fixture("StampingModule.mtp"));
 
         Assert.Equal("ModuleTypePackage", context.ModuleName);
         Assert.True(context.AspectCount > 0);
@@ -41,7 +41,7 @@ public class MtpContainerReaderTests
     [Fact]
     public void ExtractEmbeddedAml_writes_the_manifest_to_a_temp_file()
     {
-        var path = new MtpContainerReader().ExtractEmbeddedAml(Fixture("Stempelmodul.mtp"));
+        var path = new MtpContainerReader().ExtractEmbeddedAml(Fixture("StampingModule.mtp"));
 
         try
         {

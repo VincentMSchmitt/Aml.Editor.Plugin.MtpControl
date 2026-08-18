@@ -1,13 +1,13 @@
-using Xunit;
-using Opc.Ua;
-using Opc.Ua.Client;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Opc.Ua;
+using Opc.Ua.Client;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
 /// <summary>
-/// Against a real CODESYS Control Win V3 soft-PLC. Bohrmodul_new.aml was exported from that exact
+/// Against a real CODESYS Control Win V3 soft-PLC. DrillingModule.aml was exported from that exact
 /// product, so with its project loaded these test the MTP against the server it came from.
 /// </summary>
 public class LiveConnectionTests
@@ -19,7 +19,7 @@ public class LiveConnectionTests
     /// full security surface (Sign/SignAndEncrypt, certificate trust) is a licensed, separately
     /// installed "CODESYS OPC UA Server" package, not present on this instance. Security-mode tests
     /// skip themselves (return, no assertion) rather than fail against an endpoint that structurally
-    /// cannot offer what they ask for — see docs/MANUAL_TEST.md.
+    /// cannot offer what they ask for — see docs/manual-test.md.
     /// </summary>
     private static async Task<bool> ServerAdvertisesSecurityAsync()
     {
@@ -43,15 +43,15 @@ public class LiveConnectionTests
             Subscription: SubscriptionOptions.Default,
             Pki: PkiPaths.Default);
 
-    private static PeaModel Bohrmodul() =>
-        MtpModelExtractor.Extract(FixtureLoader.Bohrmodul()).Value!;
+    private static PeaModel DrillingModule() =>
+        MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
 
     [LiveServerFact]
     public async Task It_connects_anonymously_with_no_security()
     {
         await using var connection = new PeaConnection(Options(), TrustDeciders.AlwaysTrust());
 
-        var report = await connection.ConnectAsync(Bohrmodul(), CancellationToken.None);
+        var report = await connection.ConnectAsync(DrillingModule(), CancellationToken.None);
 
         Assert.Equal(ConnectionState.Connected, connection.State);
         Assert.NotEmpty(report.ByKey);
@@ -61,13 +61,13 @@ public class LiveConnectionTests
     public async Task It_connects_with_sign_and_encrypt()
     {
         if (!await ServerAdvertisesSecurityAsync())
-            return; // this server has no secure endpoint; see docs/MANUAL_TEST.md
+            return; // this server has no secure endpoint; see docs/manual-test.md
 
         await using var connection = new PeaConnection(
             Options(MessageSecurityMode.SignAndEncrypt, SecurityPolicies.Basic256Sha256),
             TrustDeciders.AlwaysTrust());
 
-        await connection.ConnectAsync(Bohrmodul(), CancellationToken.None);
+        await connection.ConnectAsync(DrillingModule(), CancellationToken.None);
 
         Assert.Equal(ConnectionState.Connected, connection.State);
     }
@@ -76,13 +76,13 @@ public class LiveConnectionTests
     public async Task It_connects_with_sign_only()
     {
         if (!await ServerAdvertisesSecurityAsync())
-            return; // this server has no secure endpoint; see docs/MANUAL_TEST.md
+            return; // this server has no secure endpoint; see docs/manual-test.md
 
         await using var connection = new PeaConnection(
             Options(MessageSecurityMode.Sign, SecurityPolicies.Basic256Sha256),
             TrustDeciders.AlwaysTrust());
 
-        await connection.ConnectAsync(Bohrmodul(), CancellationToken.None);
+        await connection.ConnectAsync(DrillingModule(), CancellationToken.None);
 
         Assert.Equal(ConnectionState.Connected, connection.State);
     }
@@ -95,14 +95,14 @@ public class LiveConnectionTests
         var user = Environment.GetEnvironmentVariable("MTPCONTROL_TEST_USER");
         var password = Environment.GetEnvironmentVariable("MTPCONTROL_TEST_PASSWORD");
         if (string.IsNullOrWhiteSpace(user))
-            return; // nothing to assert; see docs/MANUAL_TEST.md step 8
+            return; // nothing to assert; see docs/manual-test.md step 8
 
         await using var connection = new PeaConnection(
             Options(MessageSecurityMode.SignAndEncrypt, SecurityPolicies.Basic256Sha256,
                 new PeaUserIdentity.UserName(user, password ?? string.Empty)),
             TrustDeciders.AlwaysTrust());
 
-        await connection.ConnectAsync(Bohrmodul(), CancellationToken.None);
+        await connection.ConnectAsync(DrillingModule(), CancellationToken.None);
 
         Assert.Equal(ConnectionState.Connected, connection.State);
     }
@@ -111,7 +111,7 @@ public class LiveConnectionTests
     public async Task Rejecting_the_server_certificate_fails_the_connection()
     {
         if (!await ServerAdvertisesSecurityAsync())
-            return; // no secure endpoint means the certificate step is never reached; see docs/MANUAL_TEST.md
+            return; // no secure endpoint means the certificate step is never reached; see docs/manual-test.md
 
         var decider = TrustDeciders.AlwaysReject();
         await using var connection = new PeaConnection(
@@ -122,7 +122,7 @@ public class LiveConnectionTests
         PeaConnection.ClearTrustedPeerStore(PkiPaths.Default);
 
         await Assert.ThrowsAnyAsync<Exception>(
-            () => connection.ConnectAsync(Bohrmodul(), CancellationToken.None));
+            () => connection.ConnectAsync(DrillingModule(), CancellationToken.None));
 
         Assert.True(decider.Calls > 0, "the trust decider was never consulted");
         Assert.NotEqual(ConnectionState.Connected, connection.State);
@@ -137,7 +137,7 @@ public class LiveConnectionTests
             TrustDeciders.AlwaysTrust());
 
         var error = await Assert.ThrowsAsync<PeaConnectionException>(
-            () => connection.ConnectAsync(Bohrmodul(), CancellationToken.None));
+            () => connection.ConnectAsync(DrillingModule(), CancellationToken.None));
 
         Assert.Equal(ConnectionPhase.Discovery, error.Phase);
     }
@@ -145,11 +145,11 @@ public class LiveConnectionTests
     [LiveServerFact]
     public async Task The_baked_in_namespace_index_4_is_checked_against_the_live_table()
     {
-        // Bohrmodul bakes in index 4. This is the observation that replaces parent §4.3's
+        // DrillingModule bakes in index 4. This is the observation that replaces parent §4.3's
         // assumption about whether an exported index still means what the exporter meant.
         await using var connection = new PeaConnection(Options(), TrustDeciders.AlwaysTrust());
 
-        var report = await connection.ConnectAsync(Bohrmodul(), CancellationToken.None);
+        var report = await connection.ConnectAsync(DrillingModule(), CancellationToken.None);
 
         var namespaces = connection.ServerNamespaces;
         Assert.NotEmpty(namespaces);
@@ -165,7 +165,7 @@ public class LiveConnectionTests
     public async Task Disconnecting_returns_to_the_disconnected_state()
     {
         await using var connection = new PeaConnection(Options(), TrustDeciders.AlwaysTrust());
-        await connection.ConnectAsync(Bohrmodul(), CancellationToken.None);
+        await connection.ConnectAsync(DrillingModule(), CancellationToken.None);
 
         await connection.DisconnectAsync(CancellationToken.None);
 
@@ -178,7 +178,7 @@ public class LiveConnectionTests
         // The end-to-end proof that extraction and connection agree: these NodeIds came out of the
         // MTP, and this is the server the MTP was exported from.
         await using var connection = new PeaConnection(Options(), TrustDeciders.AlwaysTrust());
-        var model = Bohrmodul();
+        var model = DrillingModule();
         await connection.ConnectAsync(model, CancellationToken.None);
 
         var service = model.Services.First(s => s.Nodes.ContainsKey("StateCur"));
@@ -193,7 +193,7 @@ public class LiveConnectionTests
     public async Task Writing_a_read_only_node_is_refused_before_reaching_the_server()
     {
         await using var connection = new PeaConnection(Options(), TrustDeciders.AlwaysTrust());
-        var model = Bohrmodul();
+        var model = DrillingModule();
         await connection.ConnectAsync(model, CancellationToken.None);
 
         var service = model.Services.First(s => s.Nodes.ContainsKey("StateCur"));
@@ -206,7 +206,7 @@ public class LiveConnectionTests
     public async Task It_subscribes_and_receives_at_least_one_value()
     {
         await using var connection = new PeaConnection(Options(), TrustDeciders.AlwaysTrust());
-        var model = Bohrmodul();
+        var model = DrillingModule();
         await connection.ConnectAsync(model, CancellationToken.None);
 
         var service = model.Services.First(s => s.Nodes.ContainsKey("StateCur"));

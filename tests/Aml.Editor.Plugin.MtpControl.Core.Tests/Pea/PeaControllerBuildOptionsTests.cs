@@ -1,11 +1,11 @@
-using Xunit;
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Credentials;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Tests.Credentials;
+using Opc.Ua;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
 
@@ -24,7 +24,7 @@ public class PeaControllerBuildOptionsTests
 
     private static async Task ConnectAsync(PeaController controller, PluginSettings settings)
     {
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], settings,
             sessionName: "test-session", applicationName: "test-app",

@@ -63,43 +63,43 @@ public static class ServiceStateMachine
     private static readonly Dictionary<ServiceCommand, HashSet<ServiceStateValue>> Scope = new()
     {
         [ServiceCommand.Complete] = Layer1,
-        [ServiceCommand.Hold]     = Layer2,
-        [ServiceCommand.Stop]     = Layer3,
-        [ServiceCommand.Abort]    = Layer4,
-        [ServiceCommand.Start]    = [ServiceStateValue.Idle],
-        [ServiceCommand.Restart]  = [ServiceStateValue.Execute],
-        [ServiceCommand.Pause]    = [ServiceStateValue.Execute],
-        [ServiceCommand.Resume]   = [ServiceStateValue.Paused],
-        [ServiceCommand.Unhold]   = [ServiceStateValue.Held],
-        [ServiceCommand.Reset]    = [ServiceStateValue.Completed, ServiceStateValue.Stopped,
+        [ServiceCommand.Hold] = Layer2,
+        [ServiceCommand.Stop] = Layer3,
+        [ServiceCommand.Abort] = Layer4,
+        [ServiceCommand.Start] = [ServiceStateValue.Idle],
+        [ServiceCommand.Restart] = [ServiceStateValue.Execute],
+        [ServiceCommand.Pause] = [ServiceStateValue.Execute],
+        [ServiceCommand.Resume] = [ServiceStateValue.Paused],
+        [ServiceCommand.Unhold] = [ServiceStateValue.Held],
+        [ServiceCommand.Reset] = [ServiceStateValue.Completed, ServiceStateValue.Stopped,
                                      ServiceStateValue.Aborted],
     };
 
     private static readonly Dictionary<ServiceCommand, ServiceStateValue> Targets = new()
     {
-        [ServiceCommand.Start]    = ServiceStateValue.Starting,
-        [ServiceCommand.Restart]  = ServiceStateValue.Starting,
-        [ServiceCommand.Pause]    = ServiceStateValue.Pausing,
-        [ServiceCommand.Resume]   = ServiceStateValue.Resuming,
-        [ServiceCommand.Hold]     = ServiceStateValue.Holding,
-        [ServiceCommand.Unhold]   = ServiceStateValue.Unholding,
-        [ServiceCommand.Stop]     = ServiceStateValue.Stopping,
-        [ServiceCommand.Abort]    = ServiceStateValue.Aborting,
+        [ServiceCommand.Start] = ServiceStateValue.Starting,
+        [ServiceCommand.Restart] = ServiceStateValue.Starting,
+        [ServiceCommand.Pause] = ServiceStateValue.Pausing,
+        [ServiceCommand.Resume] = ServiceStateValue.Resuming,
+        [ServiceCommand.Hold] = ServiceStateValue.Holding,
+        [ServiceCommand.Unhold] = ServiceStateValue.Unholding,
+        [ServiceCommand.Stop] = ServiceStateValue.Stopping,
+        [ServiceCommand.Abort] = ServiceStateValue.Aborting,
         [ServiceCommand.Complete] = ServiceStateValue.Completing,
-        [ServiceCommand.Reset]    = ServiceStateValue.Resetting,
+        [ServiceCommand.Reset] = ServiceStateValue.Resetting,
     };
 
     private static readonly Dictionary<ServiceStateValue, ServiceStateValue> Resting = new()
     {
-        [ServiceStateValue.Starting]   = ServiceStateValue.Execute,
+        [ServiceStateValue.Starting] = ServiceStateValue.Execute,
         [ServiceStateValue.Completing] = ServiceStateValue.Completed,
-        [ServiceStateValue.Pausing]    = ServiceStateValue.Paused,
-        [ServiceStateValue.Resuming]   = ServiceStateValue.Execute,
-        [ServiceStateValue.Holding]    = ServiceStateValue.Held,
-        [ServiceStateValue.Unholding]  = ServiceStateValue.Execute,
-        [ServiceStateValue.Stopping]   = ServiceStateValue.Stopped,
-        [ServiceStateValue.Aborting]   = ServiceStateValue.Aborted,
-        [ServiceStateValue.Resetting]  = ServiceStateValue.Idle,
+        [ServiceStateValue.Pausing] = ServiceStateValue.Paused,
+        [ServiceStateValue.Resuming] = ServiceStateValue.Execute,
+        [ServiceStateValue.Holding] = ServiceStateValue.Held,
+        [ServiceStateValue.Unholding] = ServiceStateValue.Execute,
+        [ServiceStateValue.Stopping] = ServiceStateValue.Stopped,
+        [ServiceStateValue.Aborting] = ServiceStateValue.Aborted,
+        [ServiceStateValue.Resetting] = ServiceStateValue.Idle,
     };
 
     public static bool IsTransient(ServiceStateValue state) => TransientStates.Contains(state);

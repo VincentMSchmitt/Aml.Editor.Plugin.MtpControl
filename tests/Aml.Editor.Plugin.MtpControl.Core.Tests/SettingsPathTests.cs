@@ -1,5 +1,5 @@
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 

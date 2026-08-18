@@ -1,5 +1,5 @@
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
 
@@ -15,7 +15,7 @@ public class PeaControllerSelectionTests
     public void Finds_the_element_of_a_loaded_service()
     {
         var controller = new PeaController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services.First();
 
         var element = controller.TryGetServiceElement(service.RefId);
@@ -34,7 +34,7 @@ public class PeaControllerSelectionTests
     public void Returns_null_for_an_unknown_service()
     {
         var controller = new PeaController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
 
         Assert.Null(controller.TryGetServiceElement("no-such-refid"));
     }
@@ -43,7 +43,7 @@ public class PeaControllerSelectionTests
     public void Returns_null_after_the_document_is_unloaded()
     {
         var controller = new PeaController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var refId = controller.Model!.Services.First().RefId;
 
         controller.UnloadDocument();
@@ -55,7 +55,7 @@ public class PeaControllerSelectionTests
     public void A_document_is_not_the_editors_unless_it_is_said_to_be()
     {
         var controller = new PeaController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
 
         Assert.False(controller.IsEditorDocument);
     }
@@ -64,7 +64,7 @@ public class PeaControllerSelectionTests
     public void Remembers_that_a_document_is_the_editors_live_instance()
     {
         var controller = new PeaController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul(), source: null, isEditorDocument: true);
+        controller.LoadDocument(FixtureLoader.DrillingModule(), source: null, isEditorDocument: true);
 
         Assert.True(controller.IsEditorDocument);
     }
@@ -73,7 +73,7 @@ public class PeaControllerSelectionTests
     public void Forgets_it_again_when_the_document_is_unloaded()
     {
         var controller = new PeaController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul(), source: null, isEditorDocument: true);
+        controller.LoadDocument(FixtureLoader.DrillingModule(), source: null, isEditorDocument: true);
 
         controller.UnloadDocument();
 

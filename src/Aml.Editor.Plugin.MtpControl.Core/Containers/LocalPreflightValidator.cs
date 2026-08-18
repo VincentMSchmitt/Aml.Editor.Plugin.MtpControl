@@ -7,10 +7,15 @@ public sealed class LocalPreflightValidator : ILocalPreflightValidator
     /// <summary>
     /// Non-blocking so this validator stays reusable for any future report-only caller that wants
     /// to let a missing .aml entry through; PluginView.OpenMtpFile keys off this constant to refuse
-    /// the open itself rather than duplicating the string literal. Public — unlike MtpVerification's
-    /// internal original — because this plugin's caller lives in the WPF project, a separate
-    /// assembly from this one.
+    /// the open itself rather than duplicating the string literal.
     /// </summary>
+    /// <remarks>
+    /// Diverges from the MtpVerification copy: that one declares this <c>internal</c> because its
+    /// only caller (<c>MtpPluginController</c>) lives inside its own Core, in the same assembly.
+    /// Here the caller (<c>PluginView.OpenMtpFile</c>) lives in the WPF shell, a separate assembly
+    /// from Core, so this has to be <c>public</c>. Deliberate — the accessibility follows each
+    /// plugin's own caller, not a shared rule.
+    /// </remarks>
     public const string NoAmlEntryCode = "LOCAL_NO_AML_ENTRY";
 
     public PreflightResult Validate(string containerPath)

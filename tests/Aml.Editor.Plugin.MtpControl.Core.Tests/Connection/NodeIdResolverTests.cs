@@ -1,7 +1,7 @@
-using Xunit;
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Opc.Ua;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
@@ -26,8 +26,8 @@ public class NodeIdResolverTests
     [Fact]
     public void A_bare_index_within_range_resolves_but_is_marked_unverified()
     {
-        // Bohrmodul_new.aml's real shape: the index is baked in at export time.
-        var node = new NodeRef("4", "CODESYS Control Win V3.Bohrmodul.MTP_GVL.Drill_1.StateCur",
+        // DrillingModule.aml's real shape: the index is baked in at export time.
+        var node = new NodeRef("4", "CODESYS Control Win V3.DrillingModule.MTP_GVL.Drill_1.StateCur",
             1, NodeIdKind.String);
 
         var result = NodeIdResolver.Resolve(node, Table());
@@ -114,7 +114,7 @@ public class NodeIdResolverTests
     [Fact]
     public void ResolveAll_reports_every_node_of_every_service_and_counts_the_kinds()
     {
-        var model = MtpModelExtractor.Extract(FixtureLoader.Bohrmodul()).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
 
         var report = NodeIdResolver.ResolveAll(model, Table());
 
@@ -123,14 +123,14 @@ public class NodeIdResolverTests
         Assert.Equal(expected,
             report.ResolvedByUriCount + report.ResolvedByBakedIndexCount + report.UnresolvedCount);
 
-        // Bohrmodul bakes in index 4 for every node, so against this table they all land there.
+        // DrillingModule bakes in index 4 for every node, so against this table they all land there.
         Assert.Equal(expected, report.ResolvedByBakedIndexCount);
     }
 
     [Fact]
     public void ResolveAll_keys_are_stable_and_service_scoped()
     {
-        var model = MtpModelExtractor.Extract(FixtureLoader.Bohrmodul()).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
         var service = model.Services[0];
 
         var report = NodeIdResolver.ResolveAll(model, Table());
@@ -141,16 +141,16 @@ public class NodeIdResolverTests
     [Fact]
     public void The_two_conformant_fixtures_exercise_both_resolution_branches()
     {
-        // Bohrmodul bakes in index 4 on all 447 items; Stempelmodul names a URI on all 59.
+        // DrillingModule bakes in index 4 on all 447 items; StampingModule names a URI on all 59.
         // Against a table that contains that URI, they must take different branches.
-        var bohrmodul = MtpModelExtractor.Extract(FixtureLoader.Bohrmodul()).Value!;
-        var stempelmodul = MtpModelExtractor.Extract(FixtureLoader.Stempelmodul()).Value!;
+        var drillingModule = MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
+        var stampingModule = MtpModelExtractor.Extract(FixtureLoader.StampingModule()).Value!;
         var table = new NamespaceTable(
             ["http://opcfoundation.org/UA/", "urn:one", "urn:two", "urn:three",
              "CODESYSSPV3/3S/IecVarAccess_Oliver"]);
 
-        var baked = NodeIdResolver.ResolveAll(bohrmodul, table);
-        var byUri = NodeIdResolver.ResolveAll(stempelmodul, table);
+        var baked = NodeIdResolver.ResolveAll(drillingModule, table);
+        var byUri = NodeIdResolver.ResolveAll(stampingModule, table);
 
         Assert.Equal(baked.ByKey.Count, baked.ResolvedByBakedIndexCount);
         Assert.Equal(0, baked.ResolvedByUriCount);

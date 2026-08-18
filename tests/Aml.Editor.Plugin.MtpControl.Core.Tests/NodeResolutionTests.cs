@@ -1,5 +1,5 @@
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -7,7 +7,7 @@ public class NodeResolutionTests
 {
     private static ServiceModel MoveX()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.Bohrmodul());
+        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule());
         Assert.True(result.IsOk, result.Error);
         return result.Value!.Services.Single(s => s.ElementName == "MTP_GVL_MoveX_Axis");
     }
@@ -36,18 +36,19 @@ public class NodeResolutionTests
     {
         var stateCur = MoveX().Nodes["StateCur"];
 
-        Assert.Equal("|var|CODESYS Control Win V3.Bohrmodul.MTP_GVL.MoveX_Axis.StateCur",
-            stateCur.Identifier);
-        Assert.Equal("4", stateCur.Namespace);   // Bohrmodul bakes in a namespace INDEX
+        const string expectedIdentifier =
+            "|var|CODESYS Control Win V3.Bohrmodul.MTP_GVL.MoveX_Axis.StateCur";
+        Assert.Equal(expectedIdentifier, stateCur.Identifier);
+        Assert.Equal("4", stateCur.Namespace);   // DrillingModule bakes in a namespace INDEX
         Assert.True(stateCur.Access is 1 or 3);
     }
 
     [Fact]
-    public void Stempelmodul_carries_a_namespace_URI_rather_than_an_index()
+    public void StampingModule_carries_a_namespace_URI_rather_than_an_index()
     {
         // The two real fixtures genuinely disagree on this, which is why NodeRef.Namespace is a
         // raw string resolved at connect time rather than an int parsed here.
-        var result = MtpModelExtractor.Extract(FixtureLoader.Stempelmodul());
+        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule());
         Assert.True(result.IsOk, result.Error);
 
         var stateCur = result.Value!.Services.Single().Nodes["StateCur"];
@@ -81,9 +82,9 @@ public class NodeResolutionTests
     }
 
     [Fact]
-    public void Every_service_in_Bohrmodul_resolves_its_state_and_command_nodes()
+    public void Every_service_in_DrillingModule_resolves_its_state_and_command_nodes()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.Bohrmodul());
+        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule());
         Assert.True(result.IsOk, result.Error);
 
         Assert.All(result.Value!.Services, service =>
@@ -99,9 +100,9 @@ public class NodeResolutionTests
     // NodeIdKind.String rather than discarding it. A numeric/GUID/opaque node ID would otherwise
     // be silently treated the same way, which is exactly the failure this fix prevents.
     [Fact]
-    public void Bohrmodul_nodes_carry_the_String_NodeId_kind()
+    public void DrillingModule_nodes_carry_the_String_NodeId_kind()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.Bohrmodul());
+        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule());
         Assert.True(result.IsOk, result.Error);
 
         Assert.NotEmpty(result.Value!.Services);
@@ -113,9 +114,9 @@ public class NodeResolutionTests
     }
 
     [Fact]
-    public void Stempelmodul_nodes_carry_the_String_NodeId_kind()
+    public void StampingModule_nodes_carry_the_String_NodeId_kind()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.Stempelmodul());
+        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule());
         Assert.True(result.IsOk, result.Error);
 
         var service = Assert.Single(result.Value!.Services);

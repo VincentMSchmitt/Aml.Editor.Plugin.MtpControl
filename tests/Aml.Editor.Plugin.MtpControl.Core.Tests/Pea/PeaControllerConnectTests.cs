@@ -1,11 +1,11 @@
-using Xunit;
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
+using Opc.Ua;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
 
@@ -44,7 +44,7 @@ public class PeaControllerConnectTests
     public async Task Connecting_reports_Connected_and_the_resolution_report()
     {
         var controller = NewController(new FakePeaConnection());
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
 
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
@@ -60,7 +60,7 @@ public class PeaControllerConnectTests
     {
         var fake = new FakePeaConnection();
         var controller = NewController(fake);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services[0];
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
@@ -78,7 +78,7 @@ public class PeaControllerConnectTests
     {
         var fake = new FakePeaConnection();
         var controller = NewController(fake);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services[0];
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
@@ -96,7 +96,7 @@ public class PeaControllerConnectTests
     public async Task A_service_with_no_updates_yet_reports_an_empty_stale_snapshot()
     {
         var controller = NewController(new FakePeaConnection());
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services[0];
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
@@ -112,7 +112,7 @@ public class PeaControllerConnectTests
     {
         var fake = new FakePeaConnection();
         var controller = NewController(fake);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services[0];
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
@@ -133,7 +133,7 @@ public class PeaControllerConnectTests
     public async Task A_connect_failure_leaves_the_controller_Faulted_with_the_message()
     {
         var controller = NewController(new ThrowingConnection());
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
 
         await Assert.ThrowsAsync<PeaConnectionException>(() =>
             controller.ConnectAsync(
@@ -148,7 +148,7 @@ public class PeaControllerConnectTests
     public async Task ConnectedEndpointUrl_is_null_until_a_connection_succeeds()
     {
         var controller = NewController(new FakePeaConnection());
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
 
         Assert.Null(controller.ConnectedEndpointUrl);
     }
@@ -160,7 +160,7 @@ public class PeaControllerConnectTests
     public async Task ConnectedEndpointUrl_reflects_an_overridden_endpoint_actually_used_to_connect()
     {
         var controller = NewController(new FakePeaConnection());
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var overridden = controller.EndpointCandidates[0] with { Url = "opc.tcp://127.0.0.1:4840" };
 
         await controller.ConnectAsync(
@@ -175,7 +175,7 @@ public class PeaControllerConnectTests
     public async Task ConnectedEndpointUrl_clears_on_disconnect()
     {
         var controller = NewController(new FakePeaConnection());
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
             applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
@@ -189,7 +189,7 @@ public class PeaControllerConnectTests
     public async Task ConnectedEndpointUrl_stays_null_after_a_failed_connect()
     {
         var controller = NewController(new ThrowingConnection());
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
 
         await Assert.ThrowsAsync<PeaConnectionException>(() =>
             controller.ConnectAsync(

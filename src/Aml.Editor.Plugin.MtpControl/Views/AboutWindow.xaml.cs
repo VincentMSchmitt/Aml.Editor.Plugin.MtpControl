@@ -4,7 +4,7 @@ using System.Windows.Navigation;
 using Aml.Editor.Plugin.MtpControl.Theming;
 using MahApps.Metro.Controls;
 
-namespace Aml.Editor.Plugin.MtpControl;
+namespace Aml.Editor.Plugin.MtpControl.Views;
 
 public partial class AboutWindow : MetroWindow
 {

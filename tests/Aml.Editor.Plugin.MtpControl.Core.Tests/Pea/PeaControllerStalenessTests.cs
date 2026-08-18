@@ -1,8 +1,8 @@
-using Xunit;
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
+using Opc.Ua;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
 
@@ -13,7 +13,7 @@ public class PeaControllerStalenessTests
     {
         var fake = new FakePeaConnection();
         var controller = new PeaController(_ => fake);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services[0];
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
@@ -29,7 +29,7 @@ public class PeaControllerStalenessTests
     {
         var fake = new FakePeaConnection();
         var controller = new PeaController(_ => fake);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services[0];
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
@@ -45,7 +45,7 @@ public class PeaControllerStalenessTests
     {
         var fake = new FakePeaConnection();
         var controller = new PeaController(_ => fake);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services[0];
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",

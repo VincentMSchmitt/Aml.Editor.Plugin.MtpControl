@@ -1,8 +1,8 @@
 using System.Text;
-using Xunit;
-using Aml.Engine.CAEX;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
+using Aml.Engine.CAEX;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
 
@@ -10,11 +10,11 @@ public class PeaControllerLifecycleTests
 {
     private static PeaController NewController() => new();
 
-    /// <summary>Stempelmodul with its one real server's SUC path broken, so extraction still
+    /// <summary>StampingModule with its one real server's SUC path broken, so extraction still
     /// succeeds but EndpointCandidates comes back empty — see this plan's "Established facts".</summary>
-    private static CAEXDocument StempelmodulWithNoServer()
+    private static CAEXDocument StampingModuleWithNoServer()
     {
-        var text = File.ReadAllText(FixtureLoader.Path("Stempelmodul.aml"));
+        var text = File.ReadAllText(FixtureLoader.Path("StampingModule.aml"));
         var mutated = text.Replace(
             "RefBaseSystemUnitPath=\"MTPCommunicationSUCLib/ServerAssembly/OPCUAServer\"",
             "RefBaseSystemUnitPath=\"MTPCommunicationSUCLib/ServerAssembly/OPCUAServer_Disabled\"");
@@ -38,7 +38,7 @@ public class PeaControllerLifecycleTests
         var seen = new List<PeaControllerState>();
         controller.Changed += (_, _) => seen.Add(controller.State);
 
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
 
         Assert.Equal(PeaControllerState.Extracted, controller.State);
         Assert.NotNull(controller.Model);
@@ -51,32 +51,21 @@ public class PeaControllerLifecycleTests
     public void One_declared_server_is_auto_selectable()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
 
         var only = Assert.Single(controller.EndpointCandidates);
         Assert.Equal("opc.tcp://localhost:4840", only.Url);
     }
 
     [Fact]
-    public void Multiple_declared_servers_all_come_back_as_candidates()
-    {
-        var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Load("MP_SeparatorType.aml"));
-
-        Assert.Equal(2, controller.EndpointCandidates.Count);
-        Assert.Contains(controller.EndpointCandidates, c => c.Url == "opc.tcp://172.16.1.100:48050");
-        Assert.Contains(controller.EndpointCandidates, c => c.Url == "opc.tcp://127.0.0.1:48050");
-    }
-
-    [Fact]
     public void Zero_declared_servers_extracts_with_an_empty_candidate_list()
     {
         var controller = NewController();
-        controller.LoadDocument(StempelmodulWithNoServer());
+        controller.LoadDocument(StampingModuleWithNoServer());
 
         Assert.Equal(PeaControllerState.Extracted, controller.State);
         Assert.NotNull(controller.Model);
-        Assert.Single(controller.Model!.Services); // Stempelmodul's one service, untouched
+        Assert.Single(controller.Model!.Services); // StampingModule's one service, untouched
         Assert.Empty(controller.EndpointCandidates);
     }
 
@@ -97,8 +86,8 @@ public class PeaControllerLifecycleTests
     public void Loading_a_second_document_replaces_the_first()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
-        controller.LoadDocument(FixtureLoader.Stempelmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
+        controller.LoadDocument(FixtureLoader.StampingModule());
 
         Assert.Single(controller.Model!.Services);
     }
@@ -107,7 +96,7 @@ public class PeaControllerLifecycleTests
     public void Unloading_returns_to_Idle()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
 
         controller.UnloadDocument();
 

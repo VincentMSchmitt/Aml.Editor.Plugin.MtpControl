@@ -1,10 +1,10 @@
-using Xunit;
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
+using Opc.Ua;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
 
@@ -14,7 +14,7 @@ public class PeaControllerWriteTests
     {
         var fake = new FakePeaConnection();
         var controller = new PeaController(_ => fake);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services[0];
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
@@ -81,7 +81,7 @@ public class PeaControllerWriteTests
         // Proves the design-doc §2.2 correction: mode writes aren't gated on the current mode.
         var fake = new FakePeaConnection();
         var controller = new PeaController(_ => fake);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services[0];
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
@@ -115,7 +115,7 @@ public class PeaControllerWriteTests
     {
         var fake = new FakePeaConnection();
         var controller = new PeaController(_ => fake);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         var service = controller.Model!.Services[0];
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",

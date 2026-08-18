@@ -1,9 +1,9 @@
 using System;
 using System.IO;
 using System.Text;
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Engine.CAEX;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -16,9 +16,9 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 public class ProcedureHealthViewTests
 {
     [Fact]
-    public void Every_procedure_in_Bohrmodul_resolves_its_WQC_node()
+    public void Every_procedure_in_DrillingModule_resolves_its_WQC_node()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.Bohrmodul());
+        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule());
         Assert.True(result.IsOk, result.Error);
 
         var procedures = result.Value!.Services.SelectMany(s => s.Procedures).ToList();
@@ -29,9 +29,9 @@ public class ProcedureHealthViewTests
     }
 
     [Fact]
-    public void Stempelmoduls_single_procedure_resolves_its_WQC_node()
+    public void StampingModules_single_procedure_resolves_its_WQC_node()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.Stempelmodul());
+        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule());
         Assert.True(result.IsOk, result.Error);
 
         var procedure = Assert.Single(result.Value!.Services.Single().Procedures);
@@ -40,7 +40,7 @@ public class ProcedureHealthViewTests
 
     /// <summary>
     /// A procedure with no matching ProcedureHealthView must degrade to an empty dictionary, not
-    /// throw. Synthesised from Stempelmodul by breaking the RefID join: the ProcedureHealthView's
+    /// throw. Synthesised from StampingModule by breaking the RefID join: the ProcedureHealthView's
     /// own RefID (first occurrence of the shared GUID in the file) is replaced with one that
     /// matches nothing, while the Procedure's RefID is left untouched.
     /// </summary>
@@ -50,7 +50,7 @@ public class ProcedureHealthViewTests
         const string sharedRefId = "aca7cbcb-9055-42c5-85f7-349056034eb5";
         const string unmatchedRefId = "99999999-9999-9999-9999-999999999999";
 
-        var text = File.ReadAllText(FixtureLoader.Path("Stempelmodul.aml"));
+        var text = File.ReadAllText(FixtureLoader.Path("StampingModule.aml"));
         var firstOccurrence = text.IndexOf(sharedRefId, StringComparison.Ordinal);
         Assert.True(firstOccurrence >= 0, "fixture no longer contains the expected shared RefID");
 

@@ -1,5 +1,5 @@
 <mah:MetroWindow
-    x:Class="Aml.Editor.Plugin.MtpControl.NonContainerNoticeWindow"
+    x:Class="Aml.Editor.Plugin.MtpControl.Views.NonContainerNoticeWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:mah="http://metro.mahapps.com/winfx/xaml/controls"

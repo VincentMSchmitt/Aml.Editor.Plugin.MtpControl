@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Commands;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Credentials;
@@ -9,6 +8,7 @@ using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Trust;
 using Aml.Editor.Plugin.MtpControl.Credentials;
+using Opc.Ua;
 
 namespace Aml.Editor.Plugin.MtpControl.ViewModels;
 

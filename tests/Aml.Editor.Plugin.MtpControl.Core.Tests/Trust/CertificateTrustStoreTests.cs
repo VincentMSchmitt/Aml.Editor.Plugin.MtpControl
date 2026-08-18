@@ -1,9 +1,9 @@
 using System.Security.Cryptography.X509Certificates;
+using Aml.Editor.Plugin.MtpControl.Core.Connection;
+using Aml.Editor.Plugin.MtpControl.Core.Trust;
 using Opc.Ua;
 using Opc.Ua.Security.Certificates;
 using Xunit;
-using Aml.Editor.Plugin.MtpControl.Core.Connection;
-using Aml.Editor.Plugin.MtpControl.Core.Trust;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Trust;
 

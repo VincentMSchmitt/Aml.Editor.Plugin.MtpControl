@@ -1,12 +1,12 @@
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
 /// <summary>
 /// Access is the OPC UA AccessLevel bitmask: bit 0 CurrentRead, bit 1 CurrentWrite. Verified across
-/// all 447 OPCUAItem entries of Bohrmodul_new.aml, where Access=1 is exactly parent §7.2's Read
+/// all 447 OPCUAItem entries of DrillingModule.aml, where Access=1 is exactly parent §7.2's Read
 /// column and Access=3 exactly its Write column.
 /// </summary>
 public class AccessEnforcementTests
@@ -22,7 +22,7 @@ public class AccessEnforcementTests
     [Fact]
     public void Every_operator_writable_variable_in_the_fixture_is_writable()
     {
-        var model = MtpModelExtractor.Extract(FixtureLoader.Bohrmodul()).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
         string[] writable = ["CommandOp", "ProcedureOp", "StateOpOp", "StateAutOp", "SrcIntOp", "SrcExtOp"];
 
         foreach (var service in model.Services)
@@ -35,7 +35,7 @@ public class AccessEnforcementTests
     [Fact]
     public void Every_read_only_indicator_in_the_fixture_is_not_writable()
     {
-        var model = MtpModelExtractor.Extract(FixtureLoader.Bohrmodul()).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
         string[] readOnly = ["StateCur", "CommandEn", "ProcedureCur", "ProcedureReq", "WQC", "StateChannel"];
 
         foreach (var service in model.Services)

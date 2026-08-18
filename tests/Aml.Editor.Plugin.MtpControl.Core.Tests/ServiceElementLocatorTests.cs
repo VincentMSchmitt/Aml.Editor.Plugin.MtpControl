@@ -1,5 +1,5 @@
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -13,7 +13,7 @@ public class ServiceElementLocatorTests
     [Fact]
     public void Finds_the_element_a_service_was_extracted_from()
     {
-        var document = FixtureLoader.Bohrmodul();
+        var document = FixtureLoader.DrillingModule();
         var service = MtpModelExtractor.Extract(document).Value!.Services
             .Single(s => s.ElementName == "MTP_GVL_MoveX_Axis");
 
@@ -28,7 +28,7 @@ public class ServiceElementLocatorTests
     public void Returns_null_for_an_unknown_id()
     {
         var element = ServiceElementLocator.Find(
-            FixtureLoader.Bohrmodul(), "00000000-0000-0000-0000-000000000000");
+            FixtureLoader.DrillingModule(), "00000000-0000-0000-0000-000000000000");
 
         Assert.Null(element);
     }
@@ -36,7 +36,7 @@ public class ServiceElementLocatorTests
     [Fact]
     public void Returns_null_for_a_blank_id()
     {
-        Assert.Null(ServiceElementLocator.Find(FixtureLoader.Bohrmodul(), string.Empty));
-        Assert.Null(ServiceElementLocator.Find(FixtureLoader.Bohrmodul(), "   "));
+        Assert.Null(ServiceElementLocator.Find(FixtureLoader.DrillingModule(), string.Empty));
+        Assert.Null(ServiceElementLocator.Find(FixtureLoader.DrillingModule(), "   "));
     }
 }

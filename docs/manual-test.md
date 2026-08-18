@@ -2,7 +2,17 @@
 
 What cannot be automated, run on Windows against CODESYS Control Win V3 with the Bohrmodul
 project loaded. Everything else is covered by `dotnet test`; the live-server tests run with
-`MTPCONTROL_TEST_ENDPOINT=opc.tcp://localhost:4840`.
+`MTPCONTROL_TEST_ENDPOINT=opc.tcp://127.0.0.1:4840`.
+
+> **Use the literal `127.0.0.1`, not `localhost`.** If Siemens TIA Portal is installed, it also
+> installs the OPC Foundation Local Discovery Server (`opcualds.exe`, service `UALDS`), which
+> claims port 4840 on both wildcards — IPv4 `0.0.0.0` *and* IPv6 `[::]`. CODESYS Control Win V3
+> binds IPv4 addresses only, and Windows resolves `localhost` to `::1` first, so a client asking
+> for `localhost` reaches the discovery server instead of the PLC. It opens a secure channel and
+> then refuses to create a session, failing with `BadSecureChannelClosed` at session creation.
+> The specific bind wins over the wildcard for that address, so `127.0.0.1` reaches the PLC.
+> Worth recognising quickly: it surfaces right after a rebuild and mimics a regression in the
+> connection layer, when in fact the machine changed and the code did not.
 
 ## Reconnect (the open question in the connection spec §5)
 
@@ -50,7 +60,7 @@ project loaded. Everything else is covered by `dotnet test`; the live-server tes
 Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
 phase 3's checks).
 
-1. Load `Bohrmodul_new.aml` in the editor. Confirm the panel lists all five services, disconnected,
+1. Load `DrillingModule.aml` in the editor. Confirm the panel lists all five services, disconnected,
    dots grey.
 2. Press Connect. Confirm the status line shows "Connected" with the endpoint URL, and every
    service's dot turns a real colour once its first `StateCur` arrives.
@@ -61,16 +71,20 @@ phase 3's checks).
 5. Change operation mode (Off/Operator/Automatic) and source mode (Int/Ext) on the HMI. Confirm the
    panel's mode lines update, with the active one in parentheses.
 6. **Verify the `StateChannel`/`SrcChannel` mapping** (`ChannelInfo`, provisional 0=Operator,
-   1=Automatic — see the implementation plan's "Established facts"): compare the panel's
-   `channel:`/`src:` lines against who the vendor HMI says currently holds write access. If it
-   disagrees, correct `ChannelInfo.From` and its tests, and delete this caveat.
+   1=Automatic — not yet cross-checked against a live PEA, see `ChannelInfo`'s doc comment):
+   compare the panel's `channel:`/`src:` lines against who the vendor HMI says currently holds
+   write access. If it disagrees, correct `ChannelInfo.From` and its tests, and delete this caveat.
 7. Multi-service check: with Bohrmodul's five services live, confirm they update independently —
    triggering one service's transition does not change another's dot.
 8. Cable-pull: disconnect the network cable between the editor host and the soft-PLC. Confirm the
    affected services' dots go grey within `PeaController.StalenessWindow` (5 seconds) of the last
    update, and recover once the cable is reconnected.
-9. `MP_SeparatorType.aml` (or `.mtp`): load it, confirm the endpoint combo box appears with both
-   declared servers, Connect stays disabled until one is picked, then connects to the one selected.
+9. Multi-endpoint case: load an MTP declaring more than one `OPCUAServer` and confirm the endpoint
+   combo box appears with both declared servers, Connect stays disabled until one is picked, then
+   connects to the one selected. The vendor fixture this used to be checked against
+   (`MP_SeparatorType.aml`) was deleted along with the rest of the non-releasable vendor set — see
+   `docs/known-gaps.md` — so this step needs a fixture prepared ad hoc until a releasable
+   multi-endpoint fixture exists.
 10. Point the panel's declared endpoint at a signing-mode-only OPC UA endpoint and confirm
     `CertificateTrustPromptWindow` appears rather than a crash — proving `AsyncRelayCommand`'s
     `onError` correctly catches `CertificateRejectedException` on Reject rather than taking down the
@@ -94,7 +108,7 @@ phases 3-4's checks).
 3. Auto-disarm: arm, then Disconnect. Confirm the banner is gone and, on reconnecting, the panel
    starts back in Monitor. Arm again, then pull the network cable — confirm the banner disappears
    as soon as the connection reports Reconnecting/Faulted, not only after the staleness window
-   elapses. Arm again, then load a different document (`Stempelmodul.aml`) — confirm the banner
+   elapses. Arm again, then load a different document (`StampingModule.aml`) — confirm the banner
    is gone immediately.
 4. Arm, select a service in Operator mode. Confirm each of the 10 command buttons' enabled/disabled
    state matches what the vendor HMI shows for that command right now (cross-check `CommandEn`).
@@ -163,7 +177,7 @@ phases 3-6's checks).
 7. **This phase's centerpiece check:** set Security mode to Sign or SignAndEncrypt with a policy
    URI populated via **Discover**, save, and connect to a signing-capable endpoint. Confirm
    `CertificateTrustPromptWindow` (phase 6) actually appears through the shipped panel — this is
-   the gap `KNOWN_GAPS.md` recorded as the plugin's biggest limitation, closed by this phase.
+   the gap `known-gaps.md` recorded as the plugin's biggest limitation, closed by this phase.
 8. Identity tab: configure Username+Password, Save, restart the plugin (reload the AML Editor or
    the document), reopen Settings, and confirm the username reappears with the password field
    populated (round-tripped through Windows Credential Manager) — inspect Control Panel →
@@ -183,7 +197,7 @@ require the **real AML Editor**, not the `PlugInDevelopment_V8` sandbox: the san
 `INotifyAMLDocumentSaved` and never wires `IEditorCommanding`, so neither the save nor the repack
 offer can fire there.
 
-1. "Open MTP file" → `Bohrmodul_new.mtp`. Open Settings ▸ Connection, edit the endpoint, click
+1. "Open MTP file" → `DrillingModule.mtp`. Open Settings ▸ Connection, edit the endpoint, click
    "Write to MTP". Confirm the editor saves **without** a manual Ctrl+S, exactly one repack prompt
    appears, and accepting it rewrites the `.mtp` and leaves a `.bak` beside it. Reopen the `.mtp`
    fresh and confirm the new endpoint is the declared one.
@@ -195,12 +209,12 @@ offer can fire there.
 4. Open a bare `.aml` and then an `.amlx` through the plugin's own picker. Confirm both open in the
    editor, that **no** new file appears under `%TEMP%\aml.editor.plugin.mtpcontrol\`, and that saving
    either one never offers a repack.
-5. With `Bohrmodul_new.mtp` open via the plugin, edit something unrelated in the editor's own tree
+5. With `DrillingModule.mtp` open via the plugin, edit something unrelated in the editor's own tree
    and press Ctrl+S. Confirm the repack prompt appears and publishes that edit — the trigger is the
    save, not the endpoint.
 6. **Close the editor with unsaved changes to a container-backed document and choose Save.** Confirm
    the repack prompt appears. If it does not, `DocumentSaved` is not raised from the close-time save
-   prompt: record that in `docs/KNOWN_GAPS.md` as a real limitation rather than working around it.
+   prompt: record that in `docs/known-gaps.md` as a real limitation rather than working around it.
 7. **Double-notice regression — run both halves, they fail differently.** The host loads a single
    document *twice* per open (`PublishAutomationMLFileAndObject` → `ChangeAMLFilePath`, then
    `DocumentLoaded`, then `ChangeAMLFilePath` again) and can interleave other callbacks between
@@ -257,7 +271,7 @@ from the real editor's (see the `_awaitingOwnEditorEcho` doc comment in `PluginV
 
 The trusted-*issuer* (CA) store still has no UI — the Settings window's Certificates tab covers
 only the trusted-peer and rejected stores, per parent spec §4.2/§5, unchanged from phase 6's own
-deferral. `.pfx`-based certificate identity also has no password-entry UI (see `KNOWN_GAPS.md`), so
+deferral. `.pfx`-based certificate identity also has no password-entry UI (see `known-gaps.md`), so
 that path cannot be exercised end-to-end either. Everything else phase 7 built — the Behaviour,
 Connection, Security, Identity, Certificates, Subscriptions and Retry & reconnect tabs, and the
 username/password round-trip through Windows Credential Manager — is covered above.
@@ -370,7 +384,7 @@ this section's multi-row and single-expand checks need.
 Run against the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded (same setup as
 phases 3-8's checks).
 
-1. Load `Bohrmodul_new.aml` in the editor. Confirm a **Settings** button appears in the header to the right of the Connect button, with a visible gap between it and Connect (not flush).
+1. Load `DrillingModule.aml` in the editor. Confirm a **Settings** button appears in the header to the right of the Connect button, with a visible gap between it and Connect (not flush).
 2. Click **Settings** before connecting. Confirm the Settings window opens with all tabs and current values displayed.
 3. With no document loaded, click the Settings button. Confirm the "Load a document with a declared endpoint..." message box appears instead of opening the settings window.
 4. Before connecting (Extracted/disconnected state), confirm the **Monitor** and **Control** segments both render dimmed (55% opacity) with neutral colors — this is the "genuinely unavailable" look, distinct from either segment being merely the active one once connected.
@@ -406,7 +420,7 @@ is a pack-URI lookup that only resolves inside the real editor process.
 `Select` implementation is not the editor's — these steps need the **real AML Editor**. Run against
 the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded.
 
-1. Open `Bohrmodul_new.aml` through the editor's own File > Open. Right-click a service row and
+1. Open `DrillingModule.aml` through the editor's own File > Open. Right-click a service row and
    confirm a single **Show in AML tree** menu item appears, enabled.
 2. Click it. Confirm the editor's tree scrolls to the matching `Service` element, expands it and
    highlights it — expanded, not merely selected out of view (that would mean `Expand` was lost).

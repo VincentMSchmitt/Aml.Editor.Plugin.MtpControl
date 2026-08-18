@@ -1,8 +1,8 @@
-using MahApps.Metro.Controls;
 using Aml.Editor.Plugin.MtpControl.Theming;
 using Aml.Editor.Plugin.MtpControl.ViewModels;
+using MahApps.Metro.Controls;
 
-namespace Aml.Editor.Plugin.MtpControl.Settings;
+namespace Aml.Editor.Plugin.MtpControl.Views;
 
 public partial class SettingsWindow : MetroWindow
 {

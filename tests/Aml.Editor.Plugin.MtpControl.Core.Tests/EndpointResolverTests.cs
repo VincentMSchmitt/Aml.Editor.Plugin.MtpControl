@@ -1,18 +1,18 @@
 using System;
 using System.IO;
 using System.Text;
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Engine.CAEX;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
 public class EndpointResolverTests
 {
     [Fact]
-    public void Resolves_the_declared_endpoint_from_Bohrmodul()
+    public void Resolves_the_declared_endpoint_from_DrillingModule()
     {
-        var candidates = EndpointResolver.Resolve(FixtureLoader.Bohrmodul());
+        var candidates = EndpointResolver.Resolve(FixtureLoader.DrillingModule());
 
         var only = Assert.Single(candidates);
         Assert.Equal("opc.tcp://localhost:4840", only.Url);
@@ -21,9 +21,9 @@ public class EndpointResolverTests
     }
 
     [Fact]
-    public void Resolves_the_declared_endpoint_from_Stempelmodul()
+    public void Resolves_the_declared_endpoint_from_StampingModule()
     {
-        var candidates = EndpointResolver.Resolve(FixtureLoader.Stempelmodul());
+        var candidates = EndpointResolver.Resolve(FixtureLoader.StampingModule());
 
         var only = Assert.Single(candidates);
         Assert.Equal("opc.tcp://192.168.2.20:4840", only.Url);
@@ -45,7 +45,7 @@ public class EndpointResolverTests
     /// multiple-declared-servers case — the user must pick one via
     /// <see cref="Aml.Editor.Plugin.MtpControl.Core.Mtp.PeaModel.EndpointCandidates"/> — is
     /// synthesised here by adding a second, minimal <c>OPCUAServer</c> element as a sibling of
-    /// Stempelmodul's real one.
+    /// StampingModule's real one.
     /// </summary>
     [Fact]
     public void Two_declared_servers_both_come_back_as_candidates()
@@ -61,7 +61,7 @@ public class EndpointResolverTests
             "            </Attribute>\n" +
             "          </InternalElement>";
 
-        var text = File.ReadAllText(FixtureLoader.Path("Stempelmodul.aml"));
+        var text = File.ReadAllText(FixtureLoader.Path("StampingModule.aml"));
         var markerIndex = text.IndexOf(anchorId, StringComparison.Ordinal);
         Assert.True(markerIndex >= 0, "fixture no longer contains the expected OPCUAServer anchor");
 

@@ -48,16 +48,16 @@ public class ServiceStateMachineTests
     {
         var expected = new Dictionary<ServiceCommand, ServiceStateValue>
         {
-            [ServiceCommand.Start]    = ServiceStateValue.Starting,
-            [ServiceCommand.Restart]  = ServiceStateValue.Starting,
-            [ServiceCommand.Pause]    = ServiceStateValue.Pausing,
-            [ServiceCommand.Resume]   = ServiceStateValue.Resuming,
-            [ServiceCommand.Hold]     = ServiceStateValue.Holding,
-            [ServiceCommand.Unhold]   = ServiceStateValue.Unholding,
-            [ServiceCommand.Stop]     = ServiceStateValue.Stopping,
-            [ServiceCommand.Abort]    = ServiceStateValue.Aborting,
+            [ServiceCommand.Start] = ServiceStateValue.Starting,
+            [ServiceCommand.Restart] = ServiceStateValue.Starting,
+            [ServiceCommand.Pause] = ServiceStateValue.Pausing,
+            [ServiceCommand.Resume] = ServiceStateValue.Resuming,
+            [ServiceCommand.Hold] = ServiceStateValue.Holding,
+            [ServiceCommand.Unhold] = ServiceStateValue.Unholding,
+            [ServiceCommand.Stop] = ServiceStateValue.Stopping,
+            [ServiceCommand.Abort] = ServiceStateValue.Aborting,
             [ServiceCommand.Complete] = ServiceStateValue.Completing,
-            [ServiceCommand.Reset]    = ServiceStateValue.Resetting,
+            [ServiceCommand.Reset] = ServiceStateValue.Resetting,
         };
         foreach (var (command, target) in expected)
             Assert.Equal(target, ServiceStateMachine.TargetOf(command));
@@ -68,15 +68,15 @@ public class ServiceStateMachineTests
     {
         var expected = new Dictionary<ServiceStateValue, ServiceStateValue>
         {
-            [ServiceStateValue.Starting]   = ServiceStateValue.Execute,
+            [ServiceStateValue.Starting] = ServiceStateValue.Execute,
             [ServiceStateValue.Completing] = ServiceStateValue.Completed,
-            [ServiceStateValue.Pausing]    = ServiceStateValue.Paused,
-            [ServiceStateValue.Resuming]   = ServiceStateValue.Execute,
-            [ServiceStateValue.Holding]    = ServiceStateValue.Held,
-            [ServiceStateValue.Unholding]  = ServiceStateValue.Execute,
-            [ServiceStateValue.Stopping]   = ServiceStateValue.Stopped,
-            [ServiceStateValue.Aborting]   = ServiceStateValue.Aborted,
-            [ServiceStateValue.Resetting]  = ServiceStateValue.Idle,
+            [ServiceStateValue.Pausing] = ServiceStateValue.Paused,
+            [ServiceStateValue.Resuming] = ServiceStateValue.Execute,
+            [ServiceStateValue.Holding] = ServiceStateValue.Held,
+            [ServiceStateValue.Unholding] = ServiceStateValue.Execute,
+            [ServiceStateValue.Stopping] = ServiceStateValue.Stopped,
+            [ServiceStateValue.Aborting] = ServiceStateValue.Aborted,
+            [ServiceStateValue.Resetting] = ServiceStateValue.Idle,
         };
         foreach (var (transient, resting) in expected)
         {

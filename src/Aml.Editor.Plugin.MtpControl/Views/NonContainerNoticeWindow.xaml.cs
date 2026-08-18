@@ -1,8 +1,8 @@
 using System.Windows;
-using MahApps.Metro.Controls;
 using Aml.Editor.Plugin.MtpControl.Theming;
+using MahApps.Metro.Controls;
 
-namespace Aml.Editor.Plugin.MtpControl;
+namespace Aml.Editor.Plugin.MtpControl.Views;
 
 /// <summary>
 /// The advisory shown when a loaded document is a valid MTP this plugin did not extract, and so

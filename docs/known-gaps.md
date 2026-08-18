@@ -15,7 +15,7 @@ by a code review during the 2026-07-29 model-extraction plan and consciously not
   consequence of targeting the Festo PA Toolkit alone rather than also building a mock MTP OPC UA
   server (spec §9, §11). `FakePeaConnection` covers the state machine, gating, arming and
   staleness with no server; everything below `IPeaConnection` — certificate handling,
-  `SessionReconnectHandler`, real subscriptions — is verified only by `docs/MANUAL_TEST.md` on
+  `SessionReconnectHandler`, real subscriptions — is verified only by `docs/manual-test.md` on
   Windows. **This is the largest single risk in the design.** Keep the seam at `IPeaConnection`
   sharp enough that the untested surface stays small.
 
@@ -49,7 +49,8 @@ by a code review during the 2026-07-29 model-extraction plan and consciously not
 - **Infrastructure is duplicated across three repos** — the container reader, settings store,
   theming helper and credential store also exist in `Aml.Editor.PluginKit` and
   `Aml.Editor.Plugin.MtpVerification`. This is the explicit trade recorded in spec §2 after the
-  shared-package approach was found broken; see `Aml.Editor.PluginKit/KNOWN_GAPS.md`.
+  shared-package approach was found broken; see the known-gaps record in the `Aml.Editor.PluginKit`
+  repository (not present in this workspace).
 
 - **`MtpContext.ModuleName` is misleading.** It is the first `InstanceHierarchy`'s name, which is
   the constant `"ModuleTypePackage"` for every MTP. The real module name is `PeaModel.ModuleName`.
@@ -75,8 +76,8 @@ just deprioritized.
   inconsistent with the rest of the gating surface's exception type. `PeaController.cs`,
   `RequireNode`.
 - **`CanWriteProcedure`/`CanWriteMode` don't verify the target node exists on the service** before
-  returning `true` — `RequireNode` throws on click instead of the button never being enabled. All
-  16 example fixtures declare every relevant variable so this isn't currently exercisable, but
+  returning `true` — `RequireNode` throws on click instead of the button never being enabled. Both
+  remaining fixtures declare every relevant variable so this isn't currently exercisable, but
   `ServiceModel`'s own contract promises a service with missing nodes renders
   present-but-uncontrollable, not clickable-then-erroring. `PeaController.cs`.
 - **`PeaController.DisposeAsync` doesn't reset `State`/`Armed`** when nulling `_connection`,
@@ -93,7 +94,7 @@ just deprioritized.
   describes. Benign since `Disarm()` is already a no-op when already `Monitor` — the greyed button
   just doubles as a current-state indicator. Worth reconciling the code or the spec.
   `PeaPanelViewModel.cs`.
-- **`docs/MANUAL_TEST.md`'s phase-5 section doesn't exercise `StartInMonitorMode: false` or
+- **`docs/manual-test.md`'s phase-5 section doesn't exercise `StartInMonitorMode: false` or
   `ConfirmDisruptiveCommands: false` directly** — no checklist step sets either in `settings.json`
   and confirms the resulting behavior. Both are honored by code (verified by the final review's fix
   wave) but not yet manually exercised end-to-end.
@@ -109,11 +110,6 @@ just deprioritized.
   so a wrong entry can only hide one the PEA would have accepted.
 
 ## Unverified
-
-- **Nothing has confirmed the AML Editor actually lists and loads this package.** There is no
-  plugin class yet, so the sandbox cannot exercise the load path. The packaging is byte-shape
-  identical to a plugin known to load, which is inference, not observation. Do not publish `0.1.0`
-  anywhere a user could install it.
 
 - **Only the `String` node-ID type has been seen in real data.** Both fixtures use
   `OPCUAStringNodeIDType` exclusively (447/447 and 59/59 items). `NodeIdResolverTests` now covers
@@ -172,3 +168,26 @@ not a gap in this phase's own scope:
   consumed by a later `ChangeAMLFilePath` for a different path — is accepted as low-likelihood, and
   the host's own document-identity check is the backstop: a stale element belongs to a different
   `CAEXDocument` and the jump is dropped rather than pointing somewhere wrong.
+
+## The vendor-dialect regression net is gone (2026-08-17 repo cleanup)
+
+- **`ExtractionMatrixTests` and `ConformanceCheckerTests` lost sixteen vendor and customer export
+  fixtures, and the 72 test cases built on them.** The suite used to cover a much wider spread of
+  real-world non-conformance than the two fixtures that remain (`DrillingModule`, `StampingModule`,
+  both fully conformant): the `SeparatorType` family, the BP/KW/RP dialect-C family, `Compressor`,
+  `Electrolyzer`, `Rectifier` and `WaterTreatment`. Those fixtures embedded real plant OPC UA
+  endpoints and vendor-specific module structure and could not be released alongside the rest of
+  this repository, so they and the tests asserting against them were deleted rather than kept
+  private and undocumented.
+  **Consequence:** a parser behaviour change that only shows up against a vendor export's specific
+  dialect deviations — rather than against the two conformant fixtures that remain — would now
+  first be discovered against a live PEA instead of in CI. Do not treat the remaining two-fixture
+  suite as equivalent regression coverage; it only proves the extractor still handles the
+  conformant case. See `docs/manual-test.md` phase 4 step 9 for the one manual check (multi-endpoint
+  selection) that also lost its fixture in the same deletion.
+
+- **`spec §…`/`design spec §…` citations throughout `src/` and `tests/` now point at nothing.** The
+  design specs and phase plans those section numbers referred to were deleted in this same cleanup.
+  The ~90 citations were deliberately left as-is rather than rewritten — see `CLAUDE.md`'s
+  "`spec §…` citations in source comments" section. The specs survive only outside this repo, in the
+  pre-rewrite bundles at `/mnt/c/Dev/AMLEditor-Plugins-baseline-2026-08-17/`.

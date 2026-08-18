@@ -3,16 +3,15 @@ using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using Aml.Editor.Plugin.Contracts;
 using Aml.Editor.Plugin.Contracts.Commanding;
-using Aml.Editor.Plugin.WPFBase;
 using Aml.Editor.Plugin.MtpControl.Core.Containers;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
-using Aml.Editor.Plugin.MtpControl.Settings;
 using Aml.Editor.Plugin.MtpControl.ViewModels;
+using Aml.Editor.Plugin.WPFBase;
 using Aml.Engine.CAEX;
 using Microsoft.Win32;
 
-namespace Aml.Editor.Plugin.MtpControl;
+namespace Aml.Editor.Plugin.MtpControl.Views;
 
 /// <summary>
 /// The docked read-only panel (design spec §2.5). No MEF <c>[Export]</c> attribute — matching the

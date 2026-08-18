@@ -1,7 +1,7 @@
-using Xunit;
-using Opc.Ua;
-using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
+using Aml.Editor.Plugin.MtpControl.Core.Settings;
+using Opc.Ua;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 

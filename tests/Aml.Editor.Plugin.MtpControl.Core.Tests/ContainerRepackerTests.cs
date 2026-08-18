@@ -8,7 +8,7 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
 public class ContainerRepackerTests
 {
-    private const string BohrmodulOpcUaServerElementId = "abf55672-7e22-4ab5-9fff-75cfc3b2694a";
+    private const string DrillingModuleOpcUaServerElementId = "abf55672-7e22-4ab5-9fff-75cfc3b2694a";
 
     private static string CopyFixtureToTempDirectory(string fixtureName)
     {
@@ -36,7 +36,7 @@ public class ContainerRepackerTests
     [Fact]
     public async Task RepackAsync_replaces_the_manifest_and_leaves_every_other_entry_byte_identical()
     {
-        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var containerPath = CopyFixtureToTempDirectory("DrillingModule.mtp");
         var directory = Path.GetDirectoryName(containerPath)!;
         try
         {
@@ -45,7 +45,7 @@ public class ContainerRepackerTests
             var manifestPath = new MtpContainerReader().ExtractEmbeddedAml(containerPath);
             var document = CAEXDocument.LoadFromFile(manifestPath);
             await new EditorDocumentEndpointWriter().WriteAsync(
-                document, BohrmodulOpcUaServerElementId, "opc.tcp://repacked-host:4840", CancellationToken.None);
+                document, DrillingModuleOpcUaServerElementId, "opc.tcp://repacked-host:4840", CancellationToken.None);
             document.SaveToFile(manifestPath, true);
 
             var repacker = new ContainerRepacker();
@@ -76,7 +76,7 @@ public class ContainerRepackerTests
     [Fact]
     public async Task RepackAsync_refuses_a_container_with_an_unrecognized_entry()
     {
-        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var containerPath = CopyFixtureToTempDirectory("DrillingModule.mtp");
         var directory = Path.GetDirectoryName(containerPath)!;
         try
         {
@@ -104,7 +104,7 @@ public class ContainerRepackerTests
     [Fact]
     public async Task RepackAsync_refuses_and_leaves_no_temp_file_when_verification_fails()
     {
-        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var containerPath = CopyFixtureToTempDirectory("DrillingModule.mtp");
         var directory = Path.GetDirectoryName(containerPath)!;
         try
         {
@@ -127,7 +127,7 @@ public class ContainerRepackerTests
     [Fact]
     public async Task RepackAsync_leaves_no_temp_file_when_the_saved_manifest_cannot_be_read()
     {
-        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var containerPath = CopyFixtureToTempDirectory("DrillingModule.mtp");
         var directory = Path.GetDirectoryName(containerPath)!;
         try
         {
@@ -148,14 +148,14 @@ public class ContainerRepackerTests
     [Fact]
     public async Task RepackAsync_with_no_expected_endpoint_publishes_the_saved_manifest()
     {
-        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var containerPath = CopyFixtureToTempDirectory("DrillingModule.mtp");
         var directory = Path.GetDirectoryName(containerPath)!;
         try
         {
             var manifestPath = new MtpContainerReader().ExtractEmbeddedAml(containerPath);
             var document = CAEXDocument.LoadFromFile(manifestPath);
             await new EditorDocumentEndpointWriter().WriteAsync(
-                document, BohrmodulOpcUaServerElementId, "opc.tcp://unverified-host:4840", CancellationToken.None);
+                document, DrillingModuleOpcUaServerElementId, "opc.tcp://unverified-host:4840", CancellationToken.None);
             document.SaveToFile(manifestPath, true);
 
             var result = await new ContainerRepacker().RepackAsync(
@@ -178,7 +178,7 @@ public class ContainerRepackerTests
     [Fact]
     public async Task RepackAsync_with_no_expected_endpoint_still_refuses_a_manifest_that_is_not_CAEX()
     {
-        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var containerPath = CopyFixtureToTempDirectory("DrillingModule.mtp");
         var directory = Path.GetDirectoryName(containerPath)!;
         try
         {

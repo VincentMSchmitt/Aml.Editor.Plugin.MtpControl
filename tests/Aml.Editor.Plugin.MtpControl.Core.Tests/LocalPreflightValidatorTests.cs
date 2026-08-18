@@ -1,6 +1,6 @@
 using System.IO.Compression;
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Containers;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 

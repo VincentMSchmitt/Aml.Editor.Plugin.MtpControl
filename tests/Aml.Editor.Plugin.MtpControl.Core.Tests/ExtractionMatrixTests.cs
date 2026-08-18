@@ -1,42 +1,27 @@
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
 /// <summary>
-/// Every example MTP, run through extraction. This is the regression net for the parser: the
-/// numbers below were measured from the files themselves, so a change in behaviour on ANY vendor's
-/// export shows up here rather than being discovered against a real PEA.
+/// Every releasable example MTP, run through extraction. This is the regression net for the
+/// parser: the numbers below were measured from the files themselves, so a change in behaviour
+/// on either fixture shows up here rather than being discovered against a real PEA.
 ///
-/// Ten of the sixteen files are not standard-conformant (spec §3.5). Their reduced numbers are
-/// asserted deliberately — they record what a conformant reader legitimately produces from a
-/// non-conformant file, and must NOT be "fixed" by teaching the extractor vendor dialects.
+/// The suite originally carried sixteen vendor and customer export fixtures, ten of them
+/// non-standard-conformant, giving broader regression coverage of vendor dialects. Those
+/// fixtures embedded real plant OPC UA endpoints and vendor module structure and could not be
+/// released, so they were removed; only the two fixtures below (both fully conformant) remain.
+/// The lost coverage is accepted, not replaced by synthesised substitutes.
 /// </summary>
 public class ExtractionMatrixTests
 {
     public static TheoryData<string, int, int, int, string> Fixtures => new()
     {
         // file, services, procedures, total nodes, endpoints (comma-joined, in document order)
-        { "Bohrmodul_new.aml",              5, 7, 210, "opc.tcp://localhost:4840" },
-        { "Stempelmodul.aml",               1, 1,  42, "opc.tcp://192.168.2.20:4840" },
-        { "Compressor_0.0.1_2.0.0.aml",     2, 3,  84, "opc.tcp://192.168.0.1:4840"  },
-        { "Electrolyzer_0.0.1_1.0.0.aml",   1, 1,  42, "opc.tcp://192.168.0.7:4840"  },
-        { "Rectifier_0.0.1_1.0.0.aml",      1, 1,  42, "opc.tcp://192.168.0.3:4840"  },
-        { "WaterTreatment_0.0.1_1.0.0.aml", 1, 2,  42, "opc.tcp://192.168.0.5:4840"  },
-        { "HP_SeparatorType.aml",           7, 0, 266, "opc.tcp://127.0.0.1:48050"   },
-        { "LP_SeparatorType.aml",           7, 0, 266, "opc.tcp://127.0.0.1:48050"   },
-        // The real multiple-declared-servers fixture: two OPCUAServer siblings in one SourceList.
-        // Spec §6.2 treats this as a normal, legal case the user picks between — do not "fix"
-        // this back down to a single endpoint.
-        { "MP_SeparatorType.aml",           7, 0, 266, "opc.tcp://172.16.1.100:48050,opc.tcp://127.0.0.1:48050"},
-        { "OW_SeparatorType.aml",           4, 0, 152, "opc.tcp://127.0.0.1:48050"   },
-        { "BP11_BP.aml",                    0, 0,   0, "opc.tcp://172.16.1.101:48050"},
-        { "BP12_BP.aml",                    0, 0,   0, "opc.tcp://172.16.1.101:48050"},
-        { "BP13_BP.aml",                    0, 0,   0, "opc.tcp://172.16.1.102:48050"},
-        { "BP21_BP.aml",                    0, 0,   0, "opc.tcp://172.16.1.102:48050"},
-        { "KW06_KW.aml",                    0, 0,   0, "opc.tcp://172.16.1.102:48050"},
-        { "RP04_RP.aml",                    0, 0,   0, "opc.tcp://172.16.1.101:48050"},
+        { "DrillingModule.aml", 5, 7, 210, "opc.tcp://localhost:4840" },
+        { "StampingModule.aml", 1, 1,  42, "opc.tcp://192.168.2.20:4840" },
     };
 
     [Theory]
@@ -70,8 +55,8 @@ public class ExtractionMatrixTests
 
     /// <summary>
     /// Selection (spec 2026-08-15) resolves a row back to its CAEX element by this id. Asserted as
-    /// "present", not against literal ids: the ids are vendor GUIDs, and transcribing sixteen
-    /// fixtures' worth of them into the test would record the files rather than the behaviour.
+    /// "present", not against literal ids: the ids are vendor GUIDs, and transcribing them into
+    /// the test would record the files rather than the behaviour.
     /// </summary>
     [Theory]
     [MemberData(nameof(Fixtures))]
@@ -103,14 +88,15 @@ public class ExtractionMatrixTests
         if (services == 0) Assert.NotEmpty(conformance);
 
         // And a file that extracts cleanly must not cry wolf.
-        if (file is "Bohrmodul_new.aml" or "Stempelmodul.aml") Assert.Empty(conformance);
+        if (file is "DrillingModule.aml" or "StampingModule.aml") Assert.Empty(conformance);
     }
 
     [Fact]
     public void Every_conformant_fixture_resolves_the_full_control_surface()
     {
-        // The variables §7.2 binds. Only the conformant files are expected to carry all of them;
-        // this is the assertion that would catch a regression in the resolution chain itself.
+        // The variables §7.2 binds. Both surviving files are conformant, so both are expected to
+        // carry all of them; this is the assertion that would catch a regression in the
+        // resolution chain itself.
         string[] required =
         [
             "StateCur", "CommandEn", "CommandOp",
@@ -120,12 +106,7 @@ public class ExtractionMatrixTests
             "WQC", "OSLevel"
         ];
 
-        string[] conformant =
-        [
-            "Bohrmodul_new.aml", "Stempelmodul.aml", "Compressor_0.0.1_2.0.0.aml",
-            "Electrolyzer_0.0.1_1.0.0.aml", "Rectifier_0.0.1_1.0.0.aml",
-            "WaterTreatment_0.0.1_1.0.0.aml"
-        ];
+        string[] conformant = ["DrillingModule.aml", "StampingModule.aml"];
 
         foreach (var file in conformant)
         {

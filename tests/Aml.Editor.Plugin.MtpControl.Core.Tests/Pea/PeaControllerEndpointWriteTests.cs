@@ -1,16 +1,16 @@
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Containers;
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Engine.CAEX;
 using Aml.Engine.CAEX.Extensions;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
 
 public class PeaControllerEndpointWriteTests
 {
-    private const string BohrmodulOpcUaServerElementId = "abf55672-7e22-4ab5-9fff-75cfc3b2694a";
+    private const string DrillingModuleOpcUaServerElementId = "abf55672-7e22-4ab5-9fff-75cfc3b2694a";
 
     private static PeaController NewController() => new();
 
@@ -27,7 +27,7 @@ public class PeaControllerEndpointWriteTests
     public void LoadDocument_with_an_EditorDocument_source_records_it()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul(), new MtpSource.EditorDocument("C:\\doc.aml"));
+        controller.LoadDocument(FixtureLoader.DrillingModule(), new MtpSource.EditorDocument("C:\\doc.aml"));
 
         Assert.Equal(new MtpSource.EditorDocument("C:\\doc.aml"), controller.Source);
     }
@@ -36,7 +36,7 @@ public class PeaControllerEndpointWriteTests
     public void LoadDocument_with_no_source_argument_leaves_Source_null()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
 
         Assert.Null(controller.Source);
     }
@@ -45,7 +45,7 @@ public class PeaControllerEndpointWriteTests
     public void UnloadDocument_clears_Source()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul(), new MtpSource.Container("C:\\doc.mtp"));
+        controller.LoadDocument(FixtureLoader.DrillingModule(), new MtpSource.Container("C:\\doc.mtp"));
 
         controller.UnloadDocument();
 
@@ -56,10 +56,10 @@ public class PeaControllerEndpointWriteTests
     public async Task WriteEndpointToDocumentAsync_against_an_EditorDocument_source_applies_and_refreshes_the_model()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul(), new MtpSource.EditorDocument("C:\\doc.aml"));
+        controller.LoadDocument(FixtureLoader.DrillingModule(), new MtpSource.EditorDocument("C:\\doc.aml"));
 
         var result = await controller.WriteEndpointToDocumentAsync(
-            BohrmodulOpcUaServerElementId, "opc.tcp://new-host:4840", CancellationToken.None);
+            DrillingModuleOpcUaServerElementId, "opc.tcp://new-host:4840", CancellationToken.None);
 
         Assert.Equal(EndpointWriteOutcome.Applied, result.Outcome);
         Assert.Equal("opc.tcp://new-host:4840", Assert.Single(controller.EndpointCandidates).Url);
@@ -69,10 +69,10 @@ public class PeaControllerEndpointWriteTests
     public async Task WriteEndpointToDocumentAsync_against_a_Container_source_reports_the_container_outcome()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul(), new MtpSource.Container("C:\\doc.mtp"));
+        controller.LoadDocument(FixtureLoader.DrillingModule(), new MtpSource.Container("C:\\doc.mtp"));
 
         var result = await controller.WriteEndpointToDocumentAsync(
-            BohrmodulOpcUaServerElementId, "opc.tcp://new-host:4840", CancellationToken.None);
+            DrillingModuleOpcUaServerElementId, "opc.tcp://new-host:4840", CancellationToken.None);
 
         Assert.Equal(EndpointWriteOutcome.AppliedContainerOutOfDate, result.Outcome);
     }
@@ -90,7 +90,7 @@ public class PeaControllerEndpointWriteTests
     public async Task RepackContainerAsync_throws_when_the_source_is_not_a_container()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul(), new MtpSource.EditorDocument("C:\\doc.aml"));
+        controller.LoadDocument(FixtureLoader.DrillingModule(), new MtpSource.EditorDocument("C:\\doc.aml"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             controller.RepackContainerAsync("C:\\doc.mtp", "C:\\doc.aml", CancellationToken.None));
@@ -99,7 +99,7 @@ public class PeaControllerEndpointWriteTests
     [Fact]
     public async Task RepackContainerAsync_publishes_a_save_that_followed_no_endpoint_write()
     {
-        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var containerPath = CopyFixtureToTempDirectory("DrillingModule.mtp");
         var directory = Path.GetDirectoryName(containerPath)!;
         try
         {
@@ -127,7 +127,7 @@ public class PeaControllerEndpointWriteTests
     [Fact]
     public async Task RepackContainerAsync_publishes_an_applied_endpoint()
     {
-        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var containerPath = CopyFixtureToTempDirectory("DrillingModule.mtp");
         var directory = Path.GetDirectoryName(containerPath)!;
         try
         {
@@ -138,7 +138,7 @@ public class PeaControllerEndpointWriteTests
             controller.LoadDocument(document, new MtpSource.Container(containerPath));
 
             await controller.WriteEndpointToDocumentAsync(
-                BohrmodulOpcUaServerElementId, "opc.tcp://repacked-host:4840", CancellationToken.None);
+                DrillingModuleOpcUaServerElementId, "opc.tcp://repacked-host:4840", CancellationToken.None);
 
             document.SaveToFile(manifestPath, true);
 
@@ -156,7 +156,7 @@ public class PeaControllerEndpointWriteTests
     [Fact]
     public async Task RepackContainerAsync_throws_and_touches_nothing_when_the_expected_container_path_does_not_match_the_loaded_source()
     {
-        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var containerPath = CopyFixtureToTempDirectory("DrillingModule.mtp");
         var directory = Path.GetDirectoryName(containerPath)!;
         try
         {
@@ -189,7 +189,7 @@ public class PeaControllerEndpointWriteTests
     [Fact]
     public async Task RepackContainerAsync_succeeds_on_a_second_save_after_the_endpoint_was_hand_edited_past_the_written_value()
     {
-        var containerPath = CopyFixtureToTempDirectory("Bohrmodul_new.mtp");
+        var containerPath = CopyFixtureToTempDirectory("DrillingModule.mtp");
         var directory = Path.GetDirectoryName(containerPath)!;
         try
         {
@@ -202,7 +202,7 @@ public class PeaControllerEndpointWriteTests
             // First save: an endpoint write through the controller, then a repack — this leaves
             // _lastWrittenEndpointUrl set to X if the value is not cleared afterwards.
             await controller.WriteEndpointToDocumentAsync(
-                BohrmodulOpcUaServerElementId, "opc.tcp://first-write-host:4840", CancellationToken.None);
+                DrillingModuleOpcUaServerElementId, "opc.tcp://first-write-host:4840", CancellationToken.None);
             document.SaveToFile(manifestPath, true);
             var firstResult = await controller.RepackContainerAsync(containerPath, manifestPath, CancellationToken.None);
             Assert.Equal("opc.tcp://first-write-host:4840", firstResult.EndpointUrl);
@@ -212,7 +212,7 @@ public class PeaControllerEndpointWriteTests
             // controller never learns of this new value up front.
             var element = document.CAEXFile.InstanceHierarchy
                 .SelectMany(h => h.Descendants<InternalElementType>())
-                .First(e => e.ID == BohrmodulOpcUaServerElementId);
+                .First(e => e.ID == DrillingModuleOpcUaServerElementId);
             element.Attribute["Endpoint"]!.Value = "opc.tcp://hand-edited-host:4840";
             document.SaveToFile(manifestPath, true);
 
@@ -234,10 +234,10 @@ public class PeaControllerEndpointWriteTests
     public void LoadDocument_clears_an_endpoint_override_from_the_previous_document()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul(), new MtpSource.EditorDocument("C:\\first.aml"));
+        controller.LoadDocument(FixtureLoader.DrillingModule(), new MtpSource.EditorDocument("C:\\first.aml"));
         controller.EndpointUrlOverride = "opc.tcp://first-host:4840";
 
-        controller.LoadDocument(FixtureLoader.Bohrmodul(), new MtpSource.EditorDocument("C:\\second.aml"));
+        controller.LoadDocument(FixtureLoader.DrillingModule(), new MtpSource.EditorDocument("C:\\second.aml"));
 
         Assert.Null(controller.EndpointUrlOverride);
     }
@@ -246,7 +246,7 @@ public class PeaControllerEndpointWriteTests
     public void UnloadDocument_clears_an_endpoint_override()
     {
         var controller = NewController();
-        controller.LoadDocument(FixtureLoader.Bohrmodul(), new MtpSource.EditorDocument("C:\\doc.aml"));
+        controller.LoadDocument(FixtureLoader.DrillingModule(), new MtpSource.EditorDocument("C:\\doc.aml"));
         controller.EndpointUrlOverride = "opc.tcp://some-host:4840";
 
         controller.UnloadDocument();

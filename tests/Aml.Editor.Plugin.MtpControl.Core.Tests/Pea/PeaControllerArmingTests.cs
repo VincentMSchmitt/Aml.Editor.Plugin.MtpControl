@@ -1,8 +1,8 @@
-using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Pea;
 
@@ -12,7 +12,7 @@ public class PeaControllerArmingTests
     {
         var fake = new FakePeaConnection();
         var controller = new PeaController(_ => fake);
-        controller.LoadDocument(FixtureLoader.Bohrmodul());
+        controller.LoadDocument(FixtureLoader.DrillingModule());
         await controller.ConnectAsync(
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
             applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
@@ -89,7 +89,7 @@ public class PeaControllerArmingTests
         var (controller, _) = await Connected();
         controller.Arm();
 
-        controller.LoadDocument(FixtureLoader.Stempelmodul());
+        controller.LoadDocument(FixtureLoader.StampingModule());
 
         Assert.Equal(ArmedState.Monitor, controller.Armed);
     }

@@ -1,5 +1,5 @@
 <mah:MetroWindow
-    x:Class="Aml.Editor.Plugin.MtpControl.Trust.CertificateTrustPromptWindow"
+    x:Class="Aml.Editor.Plugin.MtpControl.Views.CertificateTrustPromptWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:mah="http://metro.mahapps.com/winfx/xaml/controls"

@@ -1,6 +1,6 @@
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Opc.Ua;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 

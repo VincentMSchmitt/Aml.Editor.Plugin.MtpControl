@@ -26,7 +26,7 @@ public sealed class AsyncRelayCommand : ICommand
     /// <c>async void</c> is required by <see cref="ICommand"/>'s signature. Without
     /// <paramref name="_onError"/>, an exception here would reach the WPF
     /// <c>SynchronizationContext</c> unhandled and take down the whole AML Editor process, not
-    /// just this panel (docs/KNOWN_GAPS.md).
+    /// just this panel (docs/known-gaps.md).
     /// </summary>
     public async void Execute(object? parameter)
     {

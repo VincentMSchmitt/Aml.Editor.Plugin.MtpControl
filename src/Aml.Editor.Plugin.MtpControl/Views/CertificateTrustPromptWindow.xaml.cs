@@ -1,10 +1,10 @@
 using System.Windows;
 using System.Windows.Media;
-using MahApps.Metro.Controls;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Theming;
+using MahApps.Metro.Controls;
 
-namespace Aml.Editor.Plugin.MtpControl.Trust;
+namespace Aml.Editor.Plugin.MtpControl.Views;
 
 /// <summary>
 /// The modal certificate-trust prompt (design spec §2.1). <see cref="Decision"/> is read by

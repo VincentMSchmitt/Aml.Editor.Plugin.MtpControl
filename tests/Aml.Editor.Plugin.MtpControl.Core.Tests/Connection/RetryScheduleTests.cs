@@ -1,7 +1,7 @@
-using Xunit;
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Opc.Ua;
+using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
@@ -21,7 +21,7 @@ public class RetryScheduleTests
         Subscription: SubscriptionOptions.Default,
         Pki: PkiPaths.Default);
 
-    private static PeaModel Model() => MtpModelExtractor.Extract(FixtureLoader.Stempelmodul()).Value!;
+    private static PeaModel Model() => MtpModelExtractor.Extract(FixtureLoader.StampingModule()).Value!;
 
     [Fact]
     public async Task An_unreachable_endpoint_ends_faulted_after_exhausting_its_attempts()
@@ -53,8 +53,11 @@ public class RetryScheduleTests
     public async Task Cancelling_stops_the_retry_loop_promptly()
     {
         await using var connection = new PeaConnection(
-            Unreachable(50) with { InitialConnect = new RetryOptions(
-                50, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)) },
+            Unreachable(50) with
+            {
+                InitialConnect = new RetryOptions(
+                50, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3))
+            },
             TrustDeciders.AlwaysTrust());
 
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
@@ -73,7 +76,8 @@ public class RetryScheduleTests
         var options = SubscriptionOptions.Default with { ReconnectPeriod = TimeSpan.FromSeconds(5) };
         var retry = RetryOptions.Default with
         {
-            InitialDelay = TimeSpan.FromMinutes(1), MaxDelay = TimeSpan.FromMinutes(5)
+            InitialDelay = TimeSpan.FromMinutes(1),
+            MaxDelay = TimeSpan.FromMinutes(5)
         };
 
         Assert.All(retry.Delays(), d => Assert.True(d > options.ReconnectPeriod));

@@ -1,4 +1,3 @@
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Containers;
 using Aml.Editor.Plugin.MtpControl.Core.Credentials;
@@ -7,12 +6,12 @@ using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Engine.CAEX;
+using Opc.Ua;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Pea;
 
 /// <summary>
-/// Owns one PEA's document lifecycle and, once connected, its live read-only state. See design
-/// spec docs/superpowers/specs/2026-07-30-read-only-panel-design.md §2.1.
+/// Owns one PEA's document lifecycle and, once connected, its live read-only state.
 /// </summary>
 public sealed class PeaController : IAsyncDisposable
 {
@@ -467,8 +466,8 @@ public sealed class PeaController : IAsyncDisposable
             case "CommandEn":
                 acc.CommandEn = CommandPermissions.From(Convert.ToUInt32(value.Value));
                 break;
-            // WQC and OSLevel feed only LatestQualityBad above; no display field of their own in
-            // this phase (design spec §2.3).
+                // WQC and OSLevel feed only LatestQualityBad above; no display field of their own in
+                // this phase (design spec §2.3).
         }
 
         Changed?.Invoke(this, EventArgs.Empty);

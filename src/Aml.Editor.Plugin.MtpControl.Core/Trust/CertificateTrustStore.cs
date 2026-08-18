@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography.X509Certificates;
-using Opc.Ua;
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
+using Opc.Ua;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Trust;
 

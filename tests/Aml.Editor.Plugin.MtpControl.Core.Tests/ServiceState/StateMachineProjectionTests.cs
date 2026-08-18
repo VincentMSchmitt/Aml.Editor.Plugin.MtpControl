@@ -55,12 +55,12 @@ public class StateMachineProjectionTests
         var boxes = StateMachineProjection.Project(ServiceStateValue.Execute, armed: true,
                                                    stale: false, permissions: All(), operationMode: Operator);
 
-        Assert.Equal("Restart",  Box(boxes, ServiceStateValue.Starting).Label);
-        Assert.Equal("Pause",    Box(boxes, ServiceStateValue.Pausing).Label);
+        Assert.Equal("Restart", Box(boxes, ServiceStateValue.Starting).Label);
+        Assert.Equal("Pause", Box(boxes, ServiceStateValue.Pausing).Label);
         Assert.Equal("Complete", Box(boxes, ServiceStateValue.Completing).Label);
-        Assert.Equal("Hold",     Box(boxes, ServiceStateValue.Holding).Label);
-        Assert.Equal("Stop",     Box(boxes, ServiceStateValue.Stopping).Label);
-        Assert.Equal("Abort",    Box(boxes, ServiceStateValue.Aborting).Label);
+        Assert.Equal("Hold", Box(boxes, ServiceStateValue.Holding).Label);
+        Assert.Equal("Stop", Box(boxes, ServiceStateValue.Stopping).Label);
+        Assert.Equal("Abort", Box(boxes, ServiceStateValue.Aborting).Label);
 
         Assert.Equal(6, boxes.Count(b => b.IsClickable));
         // unreachable boxes keep their own name
@@ -195,7 +195,7 @@ public class StateMachineProjectionTests
         var fromExecute = StateMachineProjection.Project(ServiceStateValue.Execute, armed: true,
                                                          stale: false, permissions: All(), operationMode: Operator);
 
-        Assert.Equal("Start",   Box(fromIdle, ServiceStateValue.Starting).Label);
+        Assert.Equal("Start", Box(fromIdle, ServiceStateValue.Starting).Label);
         Assert.Equal("Restart", Box(fromExecute, ServiceStateValue.Starting).Label);
     }
 

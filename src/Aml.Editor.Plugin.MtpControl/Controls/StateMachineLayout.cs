@@ -3,9 +3,8 @@ using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 namespace Aml.Editor.Plugin.MtpControl.Controls;
 
 /// <summary>
-/// Where each state sits on the machine's canvas. Five columns × five rows, matching
-/// docs/design/panel-redesign/state-machine.html: EXECUTE under PAUSED, transient states in the
-/// right column of each interrupt row, STOPPED and ABORTED under HELD.
+/// Where each state sits on the machine's canvas. Five columns × five rows: EXECUTE under PAUSED,
+/// transient states in the right column of each interrupt row, STOPPED and ABORTED under HELD.
 ///
 /// Layout is a view concern and deliberately stays out of Core — Core decides what a box says, this
 /// decides where it goes.
@@ -22,22 +21,22 @@ internal static class StateMachineLayout
 
     private static readonly Dictionary<ServiceStateValue, (double X, double Y)> Positions = new()
     {
-        [ServiceStateValue.Idle]       = (C0, R1),
-        [ServiceStateValue.Resetting]  = (C0, R2),
-        [ServiceStateValue.Resuming]   = (C1, R0),
-        [ServiceStateValue.Starting]   = (C1, R1),
-        [ServiceStateValue.Unholding]  = (C1, R2),
-        [ServiceStateValue.Paused]     = (C2, R0),
-        [ServiceStateValue.Execute]    = (C2, R1),
-        [ServiceStateValue.Held]       = (C2, R2),
-        [ServiceStateValue.Stopped]    = (C2, R3),
-        [ServiceStateValue.Aborted]    = (C2, R4),
-        [ServiceStateValue.Pausing]    = (C3, R0),
+        [ServiceStateValue.Idle] = (C0, R1),
+        [ServiceStateValue.Resetting] = (C0, R2),
+        [ServiceStateValue.Resuming] = (C1, R0),
+        [ServiceStateValue.Starting] = (C1, R1),
+        [ServiceStateValue.Unholding] = (C1, R2),
+        [ServiceStateValue.Paused] = (C2, R0),
+        [ServiceStateValue.Execute] = (C2, R1),
+        [ServiceStateValue.Held] = (C2, R2),
+        [ServiceStateValue.Stopped] = (C2, R3),
+        [ServiceStateValue.Aborted] = (C2, R4),
+        [ServiceStateValue.Pausing] = (C3, R0),
         [ServiceStateValue.Completing] = (C3, R1),
-        [ServiceStateValue.Holding]    = (C3, R2),
-        [ServiceStateValue.Stopping]   = (C3, R3),
-        [ServiceStateValue.Aborting]   = (C3, R4),
-        [ServiceStateValue.Completed]  = (C4, R1),
+        [ServiceStateValue.Holding] = (C3, R2),
+        [ServiceStateValue.Stopping] = (C3, R3),
+        [ServiceStateValue.Aborting] = (C3, R4),
+        [ServiceStateValue.Completed] = (C4, R1),
     };
 
     internal static (double X, double Y) PositionOf(ServiceStateValue state) =>
