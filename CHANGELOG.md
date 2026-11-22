@@ -7,8 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-The plugin package is at **1.1.0** from here on (bumped for the version flair, MTP-CTL-07); the release
-itself, with live verification, is MTP-CTL-08.
+## [1.1.0] - 2026-11-22
+
+MTP 2.0 support next to MTP 1.1: version detection, per-version extraction profiles, and a version flair
+with override in the panel.
 
 ### Added
 

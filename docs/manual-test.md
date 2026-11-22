@@ -465,7 +465,8 @@ under `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Fixtures/`.
    **MTP 2.0 ▾**, 1 service, and the endpoint `opc.tcp://192.168.0.1:4840` in the header.
 2. **Menu.** Click the chip (and separately press Space with it focused, and right-click it). The
    same menu opens above it: **Auto (detected: 2.0)** checked, **Force MTP 1.1**, **Force MTP 2.0**.
-   The chip looks pressed while the menu is open and releases when it closes.
+   The chip keeps its normal look while the menu is open — it has no pressed state, by choice
+   (accepted in the 2026-11-22 run).
 3. **Forced, yellow.** Choose **Force MTP 1.1** on the TIA 2.0 file. The chip turns amber and reads
    **File 2.0 · Using 1.1 (forced) ▾**; the service row stays but shows no live variables and the
    header offers no Connect button (the 1.1 profile finds no 2.0 server). Choose **Auto** — back to
@@ -488,8 +489,11 @@ under `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Fixtures/`.
 8. **Override resets per document.** Force MTP 1.1 on the TIA 2.0 file, open another document, then
    reopen the TIA 2.0 file: the chip is green **MTP 2.0** on Auto again.
 9. **Locked while connected.** Connect to a PEA (the CODESYS soft-PLC with `DrillingModule`). The
-   caret dims, clicking or right-clicking the chip opens nothing, and the tooltip ends with
-   "Disconnect to change the version this file is read as." Disconnect: the menu works again.
+   caret dims. **Hover first**: move the mouse onto the chip from outside without clicking — the
+   tooltip ends with "Disconnect to change the version this file is read as." Then clicking or
+   right-clicking the chip opens nothing. Disconnect: the menu works again. (Order matters: WPF hides
+   a tooltip on mouse down and won't re-show it until the mouse leaves the chip and comes back, so
+   clicking first makes the tooltip look missing.)
 10. **Not an MTP.** Open a plain AML file that has no `ModuleTypePackage` (any non-MTP `.aml`). No chip
     appears at all, and the existing "not an MTP" error line is still shown.
 11. **Themes.** Repeat steps 1, 3 and 5 in light and dark theme: green, amber and red chips are all
@@ -521,6 +525,12 @@ Setup traps, from the vault note *Siemens TIA Portal*:
    Start → it settles in **Execute**; Stop → **Stopped**; Reset → **Idle**. Each write must be
    accepted — a `CommandNotPermittedException` naming access 0 means `AccessInfo` was not found for
    that variable. Disarm, Disconnect.
+   **The tutorial PLC program cannot finish this cycle** (seen 2026-11-22, plugin 1.1.0): the service
+   goes to *Starting* / *Stopping* and stays there, because the program never sets the procedure's
+   `…Finished` flags — its starting block watches the wrong procedure DB and it has no stopping block
+   (`docs/known-gaps.md`). Writes accepted and the state changing (*Idle* → *Starting*, then →
+   *Stopping*) is the plugin's part; reaching *Execute*, *Stopped* and *Idle* needs a fixed PLC program, or the `…Finished` flags
+   set by hand from a TIA watch table.
 4. **1.1: load.** Open `TiaBohrmodul_Mtp11.mtp`. Green **MTP 1.1** flair, one service, three
    procedures in the procedure control, same endpoint.
 5. **1.1: connect and bind.** Connect. Every node binds — this export declares no node-ID type on any
@@ -531,8 +541,9 @@ Setup traps, from the vault note *Siemens TIA Portal*:
 7. **Force on both files.** Disconnected, force **MTP 1.1** on the 2.0 file and **MTP 2.0** on the 1.1
    file: each turns amber (`File 2.0 · Using 1.1 (forced)` / `File 1.1 · Using 2.0 (forced)`), shows its
    service with no live variables and offers no Connect button. Back to **Auto** on each: green again.
-8. **Locked while connected.** Connect on Auto. Clicking or right-clicking the flair opens nothing, the
-   caret is dimmed and the tooltip ends with "Disconnect to change…". Disconnect: the menu works again.
+8. **Locked while connected.** Connect on Auto. The caret is dimmed; hovering the flair fresh (no click
+   first — see flair step 9) shows a tooltip ending with "Disconnect to change…"; then clicking or
+   right-clicking it opens nothing. Disconnect: the menu works again.
 9. **Refused 1.2.0.** Open `Declared_1_2_0.aml` with **Open MTP file**: exactly one
    **MTP version not supported** box, red **MTP 1.2 · not supported** flair with no caret, empty red
    error line.

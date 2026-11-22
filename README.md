@@ -9,6 +9,7 @@ A Module Type Package (MTP) is a standardized description (VDI/VDE/NAMUR 2658) o
 ## Features
 
 - Docked panel showing each service in the PEA's MTP with its live state, current/requested procedure, and operation/source mode
+- Reads MTP 1.1 (VDI/VDE/NAMUR 2658) and MTP 2.0 files: the version is detected from the manifest declaration (or inferred from the file's structure), shown as a flair in the panel footer, and can be overridden per document; any other declared version is refused with an explanation
 - OPC UA session management: connect/disconnect, certificate trust decisions (reject / accept once / trust permanently), automatic reconnect on a dropped session
 - Arm/disarm gating before any command can be issued, plus per-service command surface driven by the VDI/VDE/NAMUR 2658 Blatt 4 state machine
 - Endpoint write-back: update the OPC UA endpoint recorded in the MTP and save the change back into the container or the editor's live document
@@ -31,7 +32,11 @@ Always build `Release` — the AML Editor's plugin source directory is pointed a
 
 ## Install
 
-Point the AML Editor's plugin source directory at the workspace-level `Plugins/` folder (one level above this repo). The build above writes the package to `Plugins/Aml.Editor.Plugin.MtpControl/Release/net8.0-windows7.0/`, alongside the sibling MTP Verification plugin's own output; the editor's plugin source directory needs to be set to `Plugins/` only once.
+Point the AML Editor's plugin source directory (Plugin Manager → Settings) at the workspace-level `Plugins/` folder, one level above this repo, once. The build above writes the package `Aml.Editor.Plugin.MtpControl.<version>.nupkg` flat into `Plugins/` — the Plugin Manager reads that folder as a NuGet feed and does not search subfolders — and the DLL with its bundled dependencies into `Plugins/Aml.Editor.Plugin.MtpControl/Release/net8.0-windows7.0/`, next to the sibling plugins' output. Install the package from the Plugin Manager and check the About window shows the version you built: the editor only picks up a package whose version changed.
+
+## Troubleshooting
+
+- **`BadSecureChannelClosed` when connecting to `opc.tcp://localhost:4840`.** If the OPC Foundation Local Discovery Server (`UALDS` service, installed with Siemens TIA Portal) is running, it also listens on port 4840, on IPv4 and IPv6. Windows resolves `localhost` to `::1` first, so with a PLC that listens on IPv4 only (CODESYS Control Win V3 does) the plugin reaches the discovery server instead, which refuses to open a session. Use `opc.tcp://127.0.0.1:4840` in Settings, or stop the `UALDS` service.
 
 ## Test
 

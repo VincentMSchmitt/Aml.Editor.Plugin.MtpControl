@@ -122,12 +122,21 @@ just deprioritized.
   (`xs:ID`, `xs:base64Binary`, integer types) are covered only by synthetic rewrites of
   `StampingModule` in `NodeKindFallbackTests`, and no fallback-typed node has been bound against a
   live TIA server yet.
-- **No MTP 2.0 file has been written to on a live server yet.** `AccessInfo` is passed through as the
+- **MTP 2.0 writes are proven only up to the first transition.** `AccessInfo` is passed through as the
   1.1 `Access` bitmask; Part 3 §8.4.4 / Table 35 confirms the encoding (0 none, 1 read, 2 write,
-  3 read/write) and the TIA 2.0 export uses only `1` and `3`, but no 2.0 write has gone over the wire.
-  `Mtp20Profile` reads `AccessInfo` from the class library only, never from the instance, because
-  §8.4.4 says it "shall be added only in the DataAssembly definitions within the SystemUnitClass
-  library"; an exporter that copies it onto instances is not consulted.
+  3 read/write) and the TIA 2.0 export uses only `1` and `3`. On 2026-11-22 (plugin 1.1.0, PLCSIM
+  Advanced) the TIA 2.0 export bound every node by namespace URI, and the operation-mode switch to
+  Operator, Start and Stop were written and accepted — the service went to *Starting* and *Stopping*.
+  It never left those states: the tutorial PLC program (`MTP-Tutorial01.02 - MTP Service only`) does
+  not complete its transient states (its starting block watches the wrong procedure DB, and it has no
+  stopping block), so *Execute*, *Stopped* and Reset → *Idle* were never reached. A full cycle needs
+  a PLC program that sets the procedure's `…Finished` flags. `Mtp20Profile` reads `AccessInfo` from
+  the class library only, never from the instance, because §8.4.4 says it "shall be added only in the
+  DataAssembly definitions within the SystemUnitClass library"; an exporter that copies it onto
+  instances is not consulted.
+- **The TIA 1.1 export has not been connected to a live PLC.** Its extraction is covered by
+  `ExtractionMatrixTests` (1 service, 3 procedures, 42 nodes), but 1.1.0 shipped before the live 1.1
+  checks (`docs/manual-test.md`, *MTP 1.1 and 2.0 against a live TIA PLC*, steps 5–10) were run.
 - **2.0 `Namespace` must be a URL, but a baked-in index is not flagged.** Part 5-1 §8.10.2 Table 6
   describes `Namespace` "as namespace URL". `NodeIdResolver` still accepts a bare index as it does for
   1.1 (reporting it as an unverified baked-in index); no 2.0 conformance rule warns about it yet.

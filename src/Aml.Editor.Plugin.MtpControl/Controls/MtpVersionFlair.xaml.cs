@@ -5,8 +5,8 @@ using Aml.Editor.Plugin.MtpControl.ViewModels;
 namespace Aml.Editor.Plugin.MtpControl.Controls;
 
 /// <summary>
-/// The footer's MTP version chip. A left click (or Space) opens the same menu a right click does; the chip's
-/// toggled state follows the menu, so it reads as pressed exactly while the menu is open.
+/// The footer's MTP version chip. A left click (or Space) opens the same menu a right click does. Checking the
+/// toggle is only the trigger: it is reset when the menu closes, and the chip draws no pressed look for it.
 /// </summary>
 public partial class MtpVersionFlair : UserControl
 {

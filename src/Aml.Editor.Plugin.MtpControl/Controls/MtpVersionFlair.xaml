@@ -19,7 +19,8 @@
     </Style>
   </UserControl.Style>
 
-  <!-- A ToggleButton so Space/Enter open the menu and the pressed look follows it. Never IsEnabled=False:
+  <!-- A ToggleButton so Space/Enter open the menu. Its IsChecked only drives Chip_Checked and is reset when
+       the menu closes; the template deliberately draws no pressed look for it. Never IsEnabled=False:
        a disabled control greys its text, and the chip's colour IS the information. The menu itself is
        gated instead — in Chip_Checked, by ContextMenuService.IsEnabled for right-click, and by
        ForceVersionCommand's CanExecute. -->
