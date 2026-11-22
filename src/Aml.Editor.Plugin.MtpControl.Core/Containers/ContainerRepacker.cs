@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Engine.CAEX;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
@@ -92,6 +93,17 @@ public sealed class ContainerRepacker : IContainerRepacker
         }
     }
 
+    /// <summary>
+    /// The profile that knows where this manifest's servers are: the one for the version the file itself is,
+    /// not one the user may have forced for reading, because the endpoint was written into the file's own server
+    /// element. When the file's version cannot be determined, both are tried — the check is only that the
+    /// expected endpoint is declared by some server, which neither profile can find in the other's structure.
+    /// </summary>
+    private static IEnumerable<MtpProfile> VerificationProfiles(CAEXDocument document) =>
+        MtpVersionDetector.Detect(document).FileVersion is { } version
+            ? [MtpLoader.ProfileFor(version)]
+            : [Mtp11Profile.Instance, Mtp20Profile.Instance];
+
     /// <summary>The gate between building the temp archive and replacing the original. The manifest
     /// must always parse; the endpoint is asserted only when the caller wrote one.</summary>
     private static void VerifyRepack(string tempPath, string manifestEntryName, string? expectedEndpointUrl)
@@ -122,8 +134,7 @@ public sealed class ContainerRepacker : IContainerRepacker
 
         if (expectedEndpointUrl is null) return;
 
-        // Verifies with the MTP 1.1 profile, as before profiles existed; MTP-CTL-05 covers 2.0 containers.
-        var candidates = EndpointResolver.Resolve(document, Mtp11Profile.Instance);
+        var candidates = VerificationProfiles(document).SelectMany(p => EndpointResolver.Resolve(document, p));
         if (!candidates.Any(c => c.Url == expectedEndpointUrl))
             throw new RepackException(
                 $"The repacked container's manifest does not declare the expected endpoint '{expectedEndpointUrl}'.");

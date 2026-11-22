@@ -48,6 +48,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `MtpProfile.ResolveAccess` returns `byte?`; null (nothing declared) becomes access 0 plus one warning per
   service or procedure. `Mtp11Profile` never returns null. `MtpLoader.ProfileFor(version)` is public.
 
+### Fixed
+
+- Repacking an MTP 2.0 container after an endpoint edit no longer fails verification. `ContainerRepacker`
+  checked the new endpoint with the MTP 1.1 profile only, which finds no server in a 2.0 manifest; it now
+  uses the profile of the file's own version. The safety rules are unchanged: a manifest that does not
+  declare the expected endpoint is still refused and the original left untouched.
+
 ## [1.0.1] - 2026-08-21
 
 ### Changed
