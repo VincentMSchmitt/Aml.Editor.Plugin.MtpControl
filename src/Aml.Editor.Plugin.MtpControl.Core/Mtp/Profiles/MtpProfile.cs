@@ -65,6 +65,10 @@ public abstract class MtpProfile
     /// <param name="item">The OPC UA item the variable links to.</param>
     /// <param name="owner">The DataAssembly instance that declares the variable.</param>
     /// <param name="variable">The ID-link attribute itself.</param>
-    /// <returns>The access mask; 0 — no access, so no write — when nothing is declared.</returns>
-    public abstract byte ResolveAccess(ExternalInterfaceType item, InternalElementType owner, AttributeType variable);
+    /// <returns>
+    /// The access mask, or null when the file declares none for this variable. The extractor reads null as 0 —
+    /// no access, so no write; guessing write permission is not acceptable on a panel that drives equipment —
+    /// and warns about it.
+    /// </returns>
+    public abstract byte? ResolveAccess(ExternalInterfaceType item, InternalElementType owner, AttributeType variable);
 }

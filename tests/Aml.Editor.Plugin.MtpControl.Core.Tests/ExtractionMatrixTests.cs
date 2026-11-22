@@ -6,32 +6,42 @@ using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
 /// <summary>
-/// Every releasable example MTP, run through extraction. This is the regression net for the
-/// parser: the numbers below were measured from the files themselves, so a change in behaviour
-/// on either fixture shows up here rather than being discovered against a real PEA.
+/// Every releasable example MTP, run through extraction with the profile of the version it is. This is the
+/// regression net for the parser: the numbers below were measured from the files themselves, so a change in
+/// behaviour on any fixture shows up here rather than being discovered against a real PEA.
 ///
 /// The suite originally carried sixteen vendor and customer export fixtures, ten of them
 /// non-standard-conformant, giving broader regression coverage of vendor dialects. Those
 /// fixtures embedded real plant OPC UA endpoints and vendor module structure and could not be
-/// released, so they were removed; only the two fixtures below (both fully conformant) remain.
-/// The lost coverage is accepted, not replaced by synthesised substitutes.
+/// released, so they were removed. The lost coverage is accepted, not replaced by synthesised
+/// substitutes. What remains: the two conformant CODESYS exports, and one TIA Portal project
+/// exported once as MTP 1.1 and once as MTP 2.0.
 /// </summary>
 public class ExtractionMatrixTests
 {
-    public static TheoryData<string, int, int, int, string> Fixtures => new()
+    public static TheoryData<string, MtpVersion, int, int, int, string> Fixtures => new()
     {
-        // file, services, procedures, total nodes, endpoints (comma-joined, in document order)
-        { "DrillingModule.aml", 5, 7, 210, "opc.tcp://localhost:4840" },
-        { "StampingModule.aml", 1, 1,  42, "opc.tcp://192.168.2.20:4840" },
-        { "TiaBohrmodul_Mtp11.aml", 1, 3, 42, "opc.tcp://192.168.0.1:4840" },
+        // file, version, services, procedures, total service nodes, endpoints (comma-joined, in document order)
+        { "DrillingModule.aml", MtpVersion.Mtp11, 5, 7, 210, "opc.tcp://localhost:4840" },
+        { "StampingModule.aml", MtpVersion.Mtp11, 1, 1, 42, "opc.tcp://192.168.2.20:4840" },
+        { "TiaBohrmodul_Mtp11.aml", MtpVersion.Mtp11, 1, 3, 42, "opc.tcp://192.168.0.1:4840" },
+        { "TiaBohrmodul_Mtp20.aml", MtpVersion.Mtp20, 1, 1, 42, "opc.tcp://192.168.0.1:4840" },
+    };
+
+    /// <summary>The fixtures that conform to their version's standard and must extract without a finding.</summary>
+    public static TheoryData<string, MtpVersion> Conformant => new()
+    {
+        { "DrillingModule.aml", MtpVersion.Mtp11 },
+        { "StampingModule.aml", MtpVersion.Mtp11 },
+        { "TiaBohrmodul_Mtp20.aml", MtpVersion.Mtp20 },
     };
 
     [Theory]
     [MemberData(nameof(Fixtures))]
     public void Extraction_matches_the_measured_shape(
-        string file, int services, int procedures, int nodes, string endpoints)
+        string file, MtpVersion version, int services, int procedures, int nodes, string endpoints)
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.Load(file), Mtp11Profile.Instance);
+        var result = MtpModelExtractor.Extract(FixtureLoader.Load(file), ProfileFor(version));
 
         Assert.True(result.IsOk, $"{file}: {result.Error}");
         var model = result.Value!;
@@ -45,11 +55,11 @@ public class ExtractionMatrixTests
     [Theory]
     [MemberData(nameof(Fixtures))]
     public void Extraction_never_throws_and_always_reports_a_module_name(
-        string file, int services, int procedures, int nodes, string endpoints)
+        string file, MtpVersion version, int services, int procedures, int nodes, string endpoints)
     {
         _ = services; _ = procedures; _ = nodes; _ = endpoints;
 
-        var result = MtpModelExtractor.Extract(FixtureLoader.Load(file), Mtp11Profile.Instance);
+        var result = MtpModelExtractor.Extract(FixtureLoader.Load(file), ProfileFor(version));
 
         Assert.True(result.IsOk, $"{file}: {result.Error}");
         Assert.False(string.IsNullOrWhiteSpace(result.Value!.ModuleName), $"{file} has no module name");
@@ -63,11 +73,11 @@ public class ExtractionMatrixTests
     [Theory]
     [MemberData(nameof(Fixtures))]
     public void Every_extracted_service_carries_its_element_id(
-        string file, int services, int procedures, int nodes, string endpoints)
+        string file, MtpVersion version, int services, int procedures, int nodes, string endpoints)
     {
         _ = services; _ = procedures; _ = nodes; _ = endpoints;
 
-        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), Mtp11Profile.Instance).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), ProfileFor(version)).Value!;
 
         foreach (var service in model.Services)
         {
@@ -78,27 +88,37 @@ public class ExtractionMatrixTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void Non_conformant_fixtures_explain_themselves(
-        string file, int services, int procedures, int nodes, string endpoints)
+    public void A_file_that_yields_no_services_explains_itself(
+        string file, MtpVersion version, int services, int procedures, int nodes, string endpoints)
     {
         _ = procedures; _ = nodes; _ = endpoints;
 
-        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), Mtp11Profile.Instance).Value!;
-        var conformance = model.Warnings.Where(w => w.Contains("VDI/VDE/NAMUR 2658")).ToList();
+        var profile = ProfileFor(version);
+        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), profile).Value!;
 
         // A file that yields no services MUST say why — that is the whole point of the diagnostic.
-        if (services == 0) Assert.NotEmpty(conformance);
-
-        // And a file that extracts cleanly must not cry wolf.
-        if (file is "DrillingModule.aml" or "StampingModule.aml") Assert.Empty(conformance);
+        if (services == 0) Assert.Contains(model.Warnings, w => w.Contains(profile.CitedStandard, StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void Every_conformant_fixture_resolves_the_full_control_surface()
+    /// <summary>A file that extracts cleanly must not cry wolf.</summary>
+    [Theory]
+    [MemberData(nameof(Conformant))]
+    public void Conformant_fixtures_extract_with_no_warnings(string file, MtpVersion version)
     {
-        // The variables §7.2 binds. Both surviving files are conformant, so both are expected to
-        // carry all of them; this is the assertion that would catch a regression in the
-        // resolution chain itself.
+        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), ProfileFor(version)).Value!;
+
+        Assert.Empty(model.Warnings);
+    }
+
+    /// <summary>
+    /// The variables §7.2 binds — the same list in both versions, because the 2.0 runtime keeps every
+    /// <c>ServiceControl</c> variable (Part 4 Table 3). This is the assertion that would catch a regression in
+    /// the resolution chain itself.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Conformant))]
+    public void Every_conformant_fixture_resolves_the_full_control_surface(string file, MtpVersion version)
+    {
         string[] required =
         [
             "StateCur", "CommandEn", "CommandOp",
@@ -108,17 +128,34 @@ public class ExtractionMatrixTests
             "WQC", "OSLevel"
         ];
 
-        string[] conformant = ["DrillingModule.aml", "StampingModule.aml"];
+        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), ProfileFor(version)).Value!;
 
-        foreach (var file in conformant)
+        Assert.All(model.Services, service =>
+            Assert.All(required, name =>
+                Assert.True(service.Nodes.ContainsKey(name),
+                    $"{file}: service '{service.ElementName}' is missing {name}")));
+    }
+
+    /// <summary>
+    /// The operator commands the panel writes must be writable, and the state it only reads must not be.
+    /// In 1.1 that comes from <c>Access</c> on each item; in 2.0 from <c>AccessInfo</c> in the class library.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Conformant))]
+    public void Every_conformant_fixture_declares_the_operator_commands_writable(string file, MtpVersion version)
+    {
+        string[] written = ["CommandOp", "ProcedureOp", "StateOffOp", "StateOpOp", "StateAutOp", "SrcIntOp", "SrcExtOp"];
+        string[] readOnly = ["StateCur", "CommandEn", "ProcedureCur", "WQC"];
+
+        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), ProfileFor(version)).Value!;
+
+        Assert.All(model.Services, service =>
         {
-            var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), Mtp11Profile.Instance).Value!;
-
-            Assert.All(model.Services, service =>
-                Assert.All(required, name =>
-                    Assert.True(service.Nodes.ContainsKey(name),
-                        $"{file}: service '{service.ElementName}' is missing {name}")));
-        }
+            Assert.All(written, name => Assert.True((service.Nodes[name].Access & 2) != 0,
+                $"{file}: service '{service.ElementName}' declares {name} read-only"));
+            Assert.All(readOnly, name => Assert.True((service.Nodes[name].Access & 2) == 0,
+                $"{file}: service '{service.ElementName}' declares {name} writable"));
+        });
     }
 
     /// <summary>
@@ -143,11 +180,14 @@ public class ExtractionMatrixTests
         foreach (var row in Fixtures)
         {
             var file = (string)row[0];
-            var expected = (string)row[4];
+            var version = (MtpVersion)row[1];
+            var expected = (string)row[5];
 
-            var candidates = EndpointResolver.Resolve(FixtureLoader.Load(file), Mtp11Profile.Instance);
+            var candidates = EndpointResolver.Resolve(FixtureLoader.Load(file), ProfileFor(version));
 
             Assert.Equal(expected, string.Join(',', candidates.Select(c => c.Url)));
         }
     }
+
+    private static MtpProfile ProfileFor(MtpVersion version) => MtpLoader.ProfileFor(version);
 }

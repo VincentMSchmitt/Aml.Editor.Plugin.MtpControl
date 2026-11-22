@@ -24,6 +24,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AttributeDataType` (`xs:string` → String, `xs:ID` → Guid, `xs:base64Binary` → Opaque, integer types →
   Numeric), and the file gets one VDI/VDE/NAMUR 2658 Blatt 5.1 Table 33 conformance warning. The TIA
   Portal 1.1 export becomes bindable — before, all of its nodes came out `Unknown` and were rejected.
+- `Mtp20Profile` (Core): reads MTP 2.0 files. DataAssemblies and the OPC UA server are found through the
+  `DataAssemblySet` / `ServerAssemblySet` aspect references, matching the hierarchy by ID; write permission
+  comes from `AccessInfo` in the DataAssembly class library, walking the base-class chain. A variable with
+  no `AccessInfo` is read-only and warned about. The TIA Portal 2.0 export extracts in full (1 service,
+  1 procedure, 42 service nodes, endpoint). `MtpLoader` now reads 2.0 files instead of refusing them; the
+  panel still reads every file as 1.1 until `PeaController` calls `MtpLoader` (MTP-CTL-06).
+- MTP 2.0 conformance findings, each citing its clause of the V2.0.0 release: a broken `ServiceSet` /
+  `DataAssemblySet` / `ServerAssemblySet` link (Part 1 §11.2); elements declared against an MTP 1.1
+  library — `MTPDataObjectSUCLib` (Part 3 §8.6.2), `MTPCommunicationSUCLib` (Part 5 §8.4.2),
+  `MTPCommunicationICLib` (Part 5 §8.4.6); a wrong procedure class (Part 4 §8.5.7 Table 21); an untyped
+  ID link (Part 1 §11.3); an `Identifier` without a derived node-ID type (Part 5-1 §8.10.2 Table 6). The
+  VDI 2658 rules no longer run against a file read as 2.0.
 
 ### Changed
 
@@ -33,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An explicit node-ID attribute type is matched on its last path segment, so the MTP 2.0 library's
   `MTPServerAssemblyATLib/OPCUABaseNodeIDType/OPCUA*NodeIDType` resolves as well as the 1.1 one.
   `MtpProfile.NodeIdTypeLibPrefix` is removed — nothing reads it any more.
+- `MtpProfile.ResolveAccess` returns `byte?`; null (nothing declared) becomes access 0 plus one warning per
+  service or procedure. `Mtp11Profile` never returns null. `MtpLoader.ProfileFor(version)` is public.
 
 ## [1.0.1] - 2026-08-21
 

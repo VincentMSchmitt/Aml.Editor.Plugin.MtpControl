@@ -8,7 +8,9 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 /// Finds the OPC UA servers an MTP declares: the <c>Endpoint</c> attribute of each server element the
 /// profile's <see cref="MtpProfile.LocateServers"/> returns. In MTP 1.1 that is an element of class
 /// <c>MTPCommunicationSUCLib/ServerAssembly/OPCUAServer</c> inside the communication aspect's
-/// <c>SourceList</c> — verified against both sample files.
+/// <c>SourceList</c> — verified against both sample files; in MTP 2.0 it is an element of class
+/// <c>MTPServerAssemblySUCLib/ServerAssembly/OPCUAServer</c> in the hierarchy the <c>ServerAssemblySet</c>
+/// references — verified against the TIA Portal 2.0 export.
 /// </summary>
 public static class EndpointResolver
 {

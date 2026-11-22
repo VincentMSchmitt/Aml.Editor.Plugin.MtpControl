@@ -5,8 +5,9 @@ using Aml.Engine.CAEX.Extensions;
 namespace Aml.Editor.Plugin.MtpControl.Core.Mtp;
 
 /// <summary>
-/// Detects MTP constructs that deviate from VDI/VDE/NAMUR 2658, so a user whose file is out of
-/// spec gets an explanation instead of a silently empty panel.
+/// Detects MTP constructs that deviate from the standard of the version being read — VDI/VDE/NAMUR 2658 for
+/// MTP 1.1, the V2.0.0 specification series for MTP 2.0 — so a user whose file is out of spec gets an
+/// explanation instead of a silently empty panel.
 ///
 /// The extractor deliberately does NOT read these constructs (spec §3.5) — accepting them would
 /// mean implementing things the standard does not define, and would contradict the sibling
@@ -19,8 +20,9 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Mtp;
 /// taken from <c>AttributeDataType</c> by <see cref="NodeKindResolver"/>. That fallback is warned here, once
 /// per file, so it is never silent.
 ///
-/// The class paths and the cited standard come from the <see cref="MtpProfile"/>. The rules themselves are
-/// the VDI/VDE/NAMUR 2658 (MTP 1.1) ones; MTP 2.0 rules arrive with <c>Mtp20Profile</c>.
+/// The class paths and the cited standard come from the <see cref="MtpProfile"/>; which rule set runs is the
+/// profile's <see cref="MtpProfile.Version"/>. Each rule cites the clause it enforces — Blatt and table for
+/// VDI 2658, part and section of the V2.0.0 release (November 2025) for MTP 2.0 — checked against those texts.
 /// </summary>
 public static class ConformanceChecker
 {
@@ -45,13 +47,108 @@ public static class ConformanceChecker
 
         var findings = new List<string>();
 
-        CheckAspectReference(elements, citation, findings);
-        CheckProcedureClass(elements, citation, findings);
-        CheckServiceControlClass(elements, profile, findings);
-        CheckUntypedLinks(elements, profile, findings);
-        CheckNodeIdTypes(elements, profile, findings);
+        switch (profile.Version)
+        {
+            case MtpVersion.Mtp11:
+                CheckAspectReference(elements, citation, findings);
+                CheckProcedureClass(elements, $"{citation} Blatt 4 Table 30", findings);
+                CheckServiceControlClass(elements, profile, findings);
+                CheckUntypedLinks(elements, profile, $"{citation} Blatt 1 Table 7", findings);
+                CheckNodeIdTypes(elements, profile, $"{citation} Blatt 5.1 Table 33", findings);
+                break;
+
+            case MtpVersion.Mtp20:
+                CheckAspectSets20(document, $"{citation} Part 1 §11.2", findings);
+                CheckLibraries20(elements, citation, findings);
+                CheckProcedureClass(elements, $"{citation} Part 4 §8.5.7 Table 21", findings);
+                CheckUntypedLinks(elements, profile, $"{citation} Part 1 §11.3", findings);
+                CheckNodeIdTypes(elements, profile, $"{citation} Part 5-1 §8.10.2 Table 6", findings);
+                break;
+        }
 
         return findings;
+    }
+
+    /// <summary>
+    /// MTP 2.0 Part 1 §11.2 — each table-of-contents entry under <c>ModuleTypePackage</c> always carries an
+    /// <c>AspectSetReference</c> whose <c>AspectRef</c> is the ObjectID of its aspect's InstanceHierarchy. Checked
+    /// for the three aspect sets the panel reads. A broken link leaves its whole aspect unread,
+    /// so it is reported at the hop where it breaks.
+    /// </summary>
+    private static void CheckAspectSets20(CAEXDocument document, string rule, List<string> findings)
+    {
+        var moduleTypePackage = MtpModelExtractor.FindModuleTypePackage(document);
+        if (moduleTypePackage is null) return;
+
+        (string Suc, string Consequence)[] sets =
+        [
+            (ServiceSetSuc, "no services can be resolved and the panel will be empty"),
+            (Mtp20Profile.DataAssemblySetSuc, "no service variables can be resolved and nothing can be monitored or controlled"),
+            (Mtp20Profile.ServerAssemblySetSuc, "no OPC UA server or endpoint can be found"),
+        ];
+
+        foreach (var (suc, consequence) in sets)
+        {
+            var set = moduleTypePackage.InternalElement.FirstOrDefault(e => e.RefBaseSystemUnitPath == suc);
+            var aspectRef = Mtp20Profile.AspectRef(moduleTypePackage, suc)?.Trim();
+
+            string? found;
+            if (set is null)
+            {
+                found = $"no '{suc}' element under ModuleTypePackage";
+            }
+            else if (string.IsNullOrWhiteSpace(aspectRef))
+            {
+                found = $"a '{set.Name}' set without an {AspectSetReferenceClass} carrying AspectRef";
+            }
+            else if (Mtp20Profile.AspectHierarchy(document, moduleTypePackage, suc) is null)
+            {
+                found = $"an AspectRef '{aspectRef}' on '{set.Name}' that matches no InstanceHierarchy ID";
+            }
+            else
+            {
+                continue;
+            }
+
+            findings.Add(
+                $"{rule}: the ModuleTypePackage's '{suc}' must carry an {AspectSetReferenceClass} whose "
+                + $"AspectRef holds the ID of the hierarchy it describes. This MTP has {found}. "
+                + $"Consequently {consequence}.");
+        }
+    }
+
+    /// <summary>
+    /// MTP 2.0 — DataAssemblies and OPC UA servers and items use the renamed 2.0 libraries: MTPDataAssemblySUCLib
+    /// (Part 3 §8.6.2), MTPServerAssemblySUCLib and MTPServerAssemblyICLib (Part 5 §8.4.2, §8.4.6). An element still
+    /// declared against an MTP 1.1 library is not read by the 2.0 profile, so it is reported, one finding per
+    /// library, with the first offending path as the example.
+    /// </summary>
+    private static void CheckLibraries20(
+        IReadOnlyList<InternalElementType> elements, string citation, List<string> findings)
+    {
+        (string Section, string OldLibrary, string NewLibrary, Func<InternalElementType, IEnumerable<string?>> Paths)[] libraries =
+        [
+            ("Part 3 §8.6.2", "MTPDataObjectSUCLib", "MTPDataAssemblySUCLib", e => [e.RefBaseSystemUnitPath]),
+            ("Part 5 §8.4.2", "MTPCommunicationSUCLib", "MTPServerAssemblySUCLib", e => [e.RefBaseSystemUnitPath]),
+            ("Part 5 §8.4.6", "MTPCommunicationICLib", "MTPServerAssemblyICLib",
+                e => e.ExternalInterface.Select(i => i.RefBaseClassPath)),
+        ];
+
+        foreach (var (section, oldLibrary, newLibrary, paths) in libraries)
+        {
+            var prefix = oldLibrary + "/";
+            var offending = elements
+                .SelectMany(paths)
+                .Where(path => path is not null && path.StartsWith(prefix, StringComparison.Ordinal))
+                .ToList();
+
+            if (offending.Count == 0) continue;
+
+            findings.Add(
+                $"{citation} {section}: MTP 2.0 renamed '{oldLibrary}' to '{newLibrary}'. This MTP declares "
+                + $"{offending.Count} element(s) against the MTP 1.1 library (e.g. '{offending[0]}'), so they are "
+                + "not read as MTP 2.0. If the file is MTP 1.1, read it as MTP 1.1.");
+        }
     }
 
     /// <summary>Deviation 1 — Blatt 1 §8.3 requires an AspectSetReference carrying AspectRef.</summary>
@@ -81,9 +178,12 @@ public static class ConformanceChecker
             + "Consequently no services can be resolved and the panel will be empty.");
     }
 
-    /// <summary>Deviation 2 — Blatt 4 Table 30 fixes the Procedure class path.</summary>
+    /// <summary>
+    /// Deviation 2 — the Procedure class path is fixed: Blatt 4 Table 30 in 1.1, Part 4 §8.5.7 Table 21 in 2.0,
+    /// both <c>MTPServiceSUCLib/Service/Procedure</c>.
+    /// </summary>
     private static void CheckProcedureClass(
-        IReadOnlyList<InternalElementType> elements, string citation, List<string> findings)
+        IReadOnlyList<InternalElementType> elements, string rule, List<string> findings)
     {
         foreach (var wrong in new[] { "MTPServiceSUCLib/Procedure", "MTPServiceSUCLib/ServiceProcedure" })
         {
@@ -91,7 +191,7 @@ public static class ConformanceChecker
             if (count == 0) continue;
 
             findings.Add(
-                $"{citation} Blatt 4 Table 30: procedures must use the system-unit class "
+                $"{rule}: procedures must use the system-unit class "
                 + $"'{MtpProfile.ProcedureSuc}'. This MTP declares {count} procedure(s) as "
                 + $"'{wrong}', so none of them are read and procedure selection is unavailable.");
         }
@@ -113,12 +213,12 @@ public static class ConformanceChecker
     }
 
     /// <summary>
-    /// Deviation 4 — Blatt 1 Table 7 requires an ID link to be marked with IDLinkAttributeType.
+    /// Deviation 4 — an ID link must be marked with IDLinkAttributeType: Blatt 1 Table 7 in 1.1, Part 1 §11.3 in 2.0.
     /// Detected by finding attributes that carry a resolvable OPCUAItem GUID but no
     /// RefAttributeType at all; the extractor cannot infer intent from a bare value.
     /// </summary>
     private static void CheckUntypedLinks(
-        IReadOnlyList<InternalElementType> elements, MtpProfile profile, List<string> findings)
+        IReadOnlyList<InternalElementType> elements, MtpProfile profile, string rule, List<string> findings)
     {
         var itemIds = elements
             .SelectMany(e => e.ExternalInterface)
@@ -138,20 +238,20 @@ public static class ConformanceChecker
         if (untyped == 0) return;
 
         findings.Add(
-            $"{profile.CitedStandard} Blatt 1 Table 7: an ID link must set its RefAttributeType to "
+            $"{rule}: an ID link must set its RefAttributeType to "
             + $"'MTPATLib/IDReferenceType/{IdLinkAttributeType}'. This MTP has {untyped} attribute(s) "
             + "holding an OPC UA item reference with no RefAttributeType, so they cannot be "
             + "distinguished from static values and are not read as node references.");
     }
 
     /// <summary>
-    /// Deviation 5 — Blatt 5.1 Table 33: an item's <c>Identifier</c> declares its node-ID kind through an
+    /// Deviation 5 — Blatt 5.1 Table 33 in 1.1, Part 5-1 §8.10.2 Table 6 in 2.0: an item's <c>Identifier</c> declares its node-ID kind through an
     /// attribute type derived from <c>OPCUABaseNodeIDType</c>. Items with no type, or only the base type, are
     /// still read through <see cref="NodeKindResolver"/>'s <c>AttributeDataType</c> fallback; this reports that
     /// once for the whole file, and says how many could not be typed even that way.
     /// </summary>
     private static void CheckNodeIdTypes(
-        IReadOnlyList<InternalElementType> elements, MtpProfile profile, List<string> findings)
+        IReadOnlyList<InternalElementType> elements, MtpProfile profile, string rule, List<string> findings)
     {
         var fallbacks = elements
             .SelectMany(e => e.ExternalInterface)
@@ -172,7 +272,7 @@ public static class ConformanceChecker
               + "that maps to no node-ID kind and cannot be bound";
 
         findings.Add(
-            $"{profile.CitedStandard} Blatt 5.1 Table 33: an OPC UA item's Identifier must declare its node-ID "
+            $"{rule}: an OPC UA item's Identifier must declare its node-ID "
             + $"kind through an attribute type derived from '{NodeKindResolver.BaseNodeIdType}'. This MTP has "
             + $"{fallbacks.Count} Identifier(s) with no type or only the base type, so {consequence}.");
     }

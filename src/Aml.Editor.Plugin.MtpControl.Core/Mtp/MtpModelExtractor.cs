@@ -163,7 +163,8 @@ public static class MtpModelExtractor
     /// item. Attributes with no RefAttributeType (TagName, TagDescription) are static MTP
     /// literals, not nodes, and are deliberately skipped here. Every link that fails to resolve is
     /// recorded in <paramref name="warnings"/>, naming <paramref name="ownerLabel"/> and the
-    /// variable, rather than silently dropped (spec §8).
+    /// variable, rather than silently dropped (spec §8). So is every variable whose access level the
+    /// profile cannot find: it becomes read-only (access 0), never guessed writable.
     /// </summary>
     private static Dictionary<string, NodeRef> ResolveNodes(
         string ownerLabel,
@@ -173,6 +174,7 @@ public static class MtpModelExtractor
         List<string> warnings)
     {
         var nodes = new Dictionary<string, NodeRef>(StringComparer.Ordinal);
+        var undeclaredAccess = new List<string>();
 
         foreach (var attribute in instance.Attribute)
         {
@@ -209,10 +211,21 @@ public static class MtpModelExtractor
             }
 
             var access = profile.ResolveAccess(item, instance, attribute);
+            if (access is null) undeclaredAccess.Add(variableName);
             // Fallback use is reported once per file by ConformanceChecker, not per node here.
             var kind = NodeKindResolver.Resolve(identifierAttribute).Kind;
 
-            nodes[variableName] = new NodeRef(ns, identifier, access, kind);
+            nodes[variableName] = new NodeRef(ns, identifier, access ?? 0, kind);
+        }
+
+        // One warning per owner, not per variable: a missing class library would otherwise bury the
+        // panel's warning list under one line for every variable of every service.
+        if (undeclaredAccess.Count > 0)
+        {
+            warnings.Add(
+                $"{ownerLabel}: the MTP declares no access level for {string.Join(", ", undeclaredAccess)}, so "
+                + (undeclaredAccess.Count == 1 ? "it is" : "they are")
+                + " treated as read-only and cannot be written.");
         }
 
         return nodes;

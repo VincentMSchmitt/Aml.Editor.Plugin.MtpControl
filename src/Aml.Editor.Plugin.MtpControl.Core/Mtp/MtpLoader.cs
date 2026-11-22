@@ -37,23 +37,20 @@ public static class MtpLoader
             return new MtpLoadResult(version, ExtractionResult<PeaModel>.Fail(version.RefusalReason!));
         }
 
-        if (ProfileFor(inUse) is not { } profile)
-        {
-            return new MtpLoadResult(version, ExtractionResult<PeaModel>.Fail(
-                "This file is MTP 2.0. Reading MTP 2.0 files is not implemented yet."));
-        }
-
-        var extraction = MtpModelExtractor.Extract(document, profile);
+        var extraction = MtpModelExtractor.Extract(document, ProfileFor(inUse));
 
         return new MtpLoadResult(version, extraction.IsOk
             ? ExtractionResult<PeaModel>.Ok(extraction.Value! with { Version = version })
             : extraction);
     }
 
-    /// <summary>The profile that reads <paramref name="version"/>; null until <c>Mtp20Profile</c> exists (MTP-CTL-04).</summary>
-    private static MtpProfile? ProfileFor(MtpVersion version) => version switch
+    /// <summary>The profile that reads <paramref name="version"/>.</summary>
+    /// <param name="version">A supported version.</param>
+    /// <returns>Its profile.</returns>
+    public static MtpProfile ProfileFor(MtpVersion version) => version switch
     {
         MtpVersion.Mtp11 => Mtp11Profile.Instance,
-        _ => null,
+        MtpVersion.Mtp20 => Mtp20Profile.Instance,
+        _ => throw new ArgumentOutOfRangeException(nameof(version), version, "No profile reads this MTP version."),
     };
 }

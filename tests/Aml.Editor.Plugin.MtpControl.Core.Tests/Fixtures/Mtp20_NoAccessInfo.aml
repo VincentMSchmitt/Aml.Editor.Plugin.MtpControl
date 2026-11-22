@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Synthetic Mtp20Profile fixture, hand-written: the smallest MTP 2.0 module the full chain reads — one service, its
+  ServiceControl, one OPC UA server with four items — plus a DataAssembly class library whose AccessInfo is incomplete.
+
+  ServiceControl's variables, and where their AccessInfo comes from:
+    StateCur   AccessInfo 1 on ServiceControl itself
+    CommandOp  AccessInfo 3 on ServiceControl itself
+    WQC        AccessInfo 1 inherited from ServiceElement (ServiceControl's RefBaseClassPath)
+    CommandEn  declared on ServiceControl with NO AccessInfo, and nowhere up the chain -> read-only plus a warning
+-->
+<CAEXFile SchemaVersion="3.0" FileName="Mtp20_NoAccessInfo.aml" xmlns="http://www.dke.de/CAEX">
+  <AdditionalInformation DocumentVersions="Recommendations">
+    <Document DocumentIdentifier="ModuleTypePackage:Manifest.Base" Version="2.0.0" />
+  </AdditionalInformation>
+  <SuperiorStandardVersion>AutomationML 2.1</SuperiorStandardVersion>
+  <SourceDocumentInformation OriginName="Aml.Editor.Plugin.MtpControl test fixtures" OriginID="MtpControl.Core.Tests" OriginVersion="1.0" LastWritingDateTime="2026-11-22T00:00:00+01:00" />
+  <InstanceHierarchy Name="ModuleTypePackage" ID="00000000-0000-4000-8000-000500000001">
+    <Version>1.0.0</Version>
+    <InternalElement Name="SyntheticModule" ID="00000000-0000-4000-8000-000500000002" RefBaseSystemUnitPath="MTPSUCLib/ModuleTypePackage">
+      <InternalElement Name="ServerAssemblies" ID="00000000-0000-4000-8000-000500000003" RefBaseSystemUnitPath="MTPServerAssemblySUCLib/ServerAssemblySet">
+        <ExternalInterface Name="AspectReference" ID="00000000-0000-4000-8000-000500000004" RefBaseClassPath="MTPICLib/AspectSetReference">
+          <Attribute Name="AspectRef" AttributeDataType="xs:string" RefAttributeType="MTPATLib/IDReferenceType/AspectIDAttributeType">
+            <Value>00000000-0000-4000-8000-000500000100</Value>
+          </Attribute>
+        </ExternalInterface>
+      </InternalElement>
+      <InternalElement Name="DataAssemblies" ID="00000000-0000-4000-8000-000500000005" RefBaseSystemUnitPath="MTPDataAssemblySUCLib/DataAssemblySet">
+        <ExternalInterface Name="AspectReference" ID="00000000-0000-4000-8000-000500000006" RefBaseClassPath="MTPICLib/AspectSetReference">
+          <Attribute Name="AspectRef" AttributeDataType="xs:string" RefAttributeType="MTPATLib/IDReferenceType/AspectIDAttributeType">
+            <Value>00000000-0000-4000-8000-000500000200</Value>
+          </Attribute>
+        </ExternalInterface>
+      </InternalElement>
+      <InternalElement Name="Services" ID="00000000-0000-4000-8000-000500000007" RefBaseSystemUnitPath="MTPServiceSUCLib/ServiceSet">
+        <ExternalInterface Name="AspectReference" ID="00000000-0000-4000-8000-000500000008" RefBaseClassPath="MTPICLib/AspectSetReference">
+          <Attribute Name="AspectRef" AttributeDataType="xs:string" RefAttributeType="MTPATLib/IDReferenceType/AspectIDAttributeType">
+            <Value>00000000-0000-4000-8000-000500000300</Value>
+          </Attribute>
+        </ExternalInterface>
+      </InternalElement>
+    </InternalElement>
+  </InstanceHierarchy>
+  <InstanceHierarchy Name="ServerAssemblies" ID="00000000-0000-4000-8000-000500000100">
+    <Version>1.0.0</Version>
+    <InternalElement Name="Server" ID="00000000-0000-4000-8000-000500000101" RefBaseSystemUnitPath="MTPServerAssemblySUCLib/ServerAssembly/OPCUAServer">
+      <Attribute Name="Endpoint" AttributeDataType="xs:string">
+        <Value>opc.tcp://127.0.0.1:4840</Value>
+      </Attribute>
+      <ExternalInterface Name="Mix.StateCur" ID="00000000-0000-4000-8000-000500000111" RefBaseClassPath="MTPServerAssemblyICLib/DataItem/OPCUAItem">
+        <Attribute Name="Identifier" AttributeDataType="xs:string" RefAttributeType="MTPServerAssemblyATLib/OPCUABaseNodeIDType/OPCUAStringNodeIDType">
+          <Value>Mix.StateCur</Value>
+        </Attribute>
+        <Attribute Name="Namespace" AttributeDataType="xs:string">
+          <Value>urn:synthetic</Value>
+        </Attribute>
+      </ExternalInterface>
+      <ExternalInterface Name="Mix.CommandOp" ID="00000000-0000-4000-8000-000500000112" RefBaseClassPath="MTPServerAssemblyICLib/DataItem/OPCUAItem">
+        <Attribute Name="Identifier" AttributeDataType="xs:string" RefAttributeType="MTPServerAssemblyATLib/OPCUABaseNodeIDType/OPCUAStringNodeIDType">
+          <Value>Mix.CommandOp</Value>
+        </Attribute>
+        <Attribute Name="Namespace" AttributeDataType="xs:string">
+          <Value>urn:synthetic</Value>
+        </Attribute>
+      </ExternalInterface>
+      <ExternalInterface Name="Mix.WQC" ID="00000000-0000-4000-8000-000500000113" RefBaseClassPath="MTPServerAssemblyICLib/DataItem/OPCUAItem">
+        <Attribute Name="Identifier" AttributeDataType="xs:string" RefAttributeType="MTPServerAssemblyATLib/OPCUABaseNodeIDType/OPCUAStringNodeIDType">
+          <Value>Mix.WQC</Value>
+        </Attribute>
+        <Attribute Name="Namespace" AttributeDataType="xs:string">
+          <Value>urn:synthetic</Value>
+        </Attribute>
+      </ExternalInterface>
+      <ExternalInterface Name="Mix.CommandEn" ID="00000000-0000-4000-8000-000500000114" RefBaseClassPath="MTPServerAssemblyICLib/DataItem/OPCUAItem">
+        <Attribute Name="Identifier" AttributeDataType="xs:string" RefAttributeType="MTPServerAssemblyATLib/OPCUABaseNodeIDType/OPCUAStringNodeIDType">
+          <Value>Mix.CommandEn</Value>
+        </Attribute>
+        <Attribute Name="Namespace" AttributeDataType="xs:string">
+          <Value>urn:synthetic</Value>
+        </Attribute>
+      </ExternalInterface>
+    </InternalElement>
+  </InstanceHierarchy>
+  <InstanceHierarchy Name="DataAssemblies" ID="00000000-0000-4000-8000-000500000200">
+    <Version>1.0.0</Version>
+    <InternalElement Name="Mix_SC" ID="00000000-0000-4000-8000-000500000201" RefBaseSystemUnitPath="MTPDataAssemblySUCLib/DataAssembly/ServiceElement/ServiceControl">
+      <Attribute Name="RefID" AttributeDataType="xs:string" RefAttributeType="MTPATLib/IDReferenceType/RefIDAttributeType">
+        <Value>00000000-0000-4000-8000-0005000000aa</Value>
+      </Attribute>
+      <Attribute Name="TagName" AttributeDataType="xs:string">
+        <Value>Mix</Value>
+      </Attribute>
+      <Attribute Name="StateCur" AttributeDataType="xs:string" RefAttributeType="MTPATLib/IDReferenceType/IDLinkAttributeType">
+        <Value>00000000-0000-4000-8000-000500000111</Value>
+      </Attribute>
+      <Attribute Name="CommandOp" AttributeDataType="xs:string" RefAttributeType="MTPATLib/IDReferenceType/IDLinkAttributeType">
+        <Value>00000000-0000-4000-8000-000500000112</Value>
+      </Attribute>
+      <Attribute Name="WQC" AttributeDataType="xs:string" RefAttributeType="MTPATLib/IDReferenceType/IDLinkAttributeType">
+        <Value>00000000-0000-4000-8000-000500000113</Value>
+      </Attribute>
+      <Attribute Name="CommandEn" AttributeDataType="xs:string" RefAttributeType="MTPATLib/IDReferenceType/IDLinkAttributeType">
+        <Value>00000000-0000-4000-8000-000500000114</Value>
+      </Attribute>
+    </InternalElement>
+  </InstanceHierarchy>
+  <InstanceHierarchy Name="Services" ID="00000000-0000-4000-8000-000500000300">
+    <Version>1.0.0</Version>
+    <InternalElement Name="Mix" ID="00000000-0000-4000-8000-000500000301" RefBaseSystemUnitPath="MTPServiceSUCLib/Service">
+      <Attribute Name="RefID" AttributeDataType="xs:string" RefAttributeType="MTPATLib/IDReferenceType/RefIDAttributeType">
+        <Value>00000000-0000-4000-8000-0005000000aa</Value>
+      </Attribute>
+    </InternalElement>
+  </InstanceHierarchy>
+  <SystemUnitClassLib Name="MTPDataAssemblySUCLib">
+    <Version>1.0.0</Version>
+    <SystemUnitClass Name="DataAssembly" ID="00000000-0000-4000-8000-000500000401">
+      <SystemUnitClass Name="ServiceElement" ID="00000000-0000-4000-8000-000500000402" RefBaseClassPath="MTPDataAssemblySUCLib/DataAssembly">
+        <Attribute Name="WQC" AttributeDataType="xs:unsignedByte">
+          <Attribute Name="AccessInfo" AttributeDataType="xs:unsignedByte" RefAttributeType="MTPDataAssemblyATLib/AccessInfoAttributeType">
+            <Value>1</Value>
+          </Attribute>
+        </Attribute>
+        <SystemUnitClass Name="ServiceControl" ID="00000000-0000-4000-8000-000500000403" RefBaseClassPath="MTPDataAssemblySUCLib/DataAssembly/ServiceElement">
+          <Attribute Name="StateCur" AttributeDataType="xs:unsignedInt">
+            <Attribute Name="AccessInfo" AttributeDataType="xs:unsignedByte" RefAttributeType="MTPDataAssemblyATLib/AccessInfoAttributeType">
+              <Value>1</Value>
+            </Attribute>
+          </Attribute>
+          <Attribute Name="CommandOp" AttributeDataType="xs:unsignedInt">
+            <Attribute Name="AccessInfo" AttributeDataType="xs:unsignedByte" RefAttributeType="MTPDataAssemblyATLib/AccessInfoAttributeType">
+              <Value>3</Value>
+            </Attribute>
+          </Attribute>
+          <Attribute Name="CommandEn" AttributeDataType="xs:unsignedInt" />
+        </SystemUnitClass>
+      </SystemUnitClass>
+    </SystemUnitClass>
+  </SystemUnitClassLib>
+</CAEXFile>

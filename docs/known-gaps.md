@@ -122,6 +122,18 @@ just deprioritized.
   (`xs:ID`, `xs:base64Binary`, integer types) are covered only by synthetic rewrites of
   `StampingModule` in `NodeKindFallbackTests`, and no fallback-typed node has been bound against a
   live TIA server yet.
+- **No MTP 2.0 file has been written to on a live server yet.** `AccessInfo` is passed through as the
+  1.1 `Access` bitmask; Part 3 §8.4.4 / Table 35 confirms the encoding (0 none, 1 read, 2 write,
+  3 read/write) and the TIA 2.0 export uses only `1` and `3`, but no 2.0 write has gone over the wire.
+  `Mtp20Profile` reads `AccessInfo` from the class library only, never from the instance, because
+  §8.4.4 says it "shall be added only in the DataAssembly definitions within the SystemUnitClass
+  library"; an exporter that copies it onto instances is not consulted.
+- **2.0 `Namespace` must be a URL, but a baked-in index is not flagged.** Part 5-1 §8.10.2 Table 6
+  describes `Namespace` "as namespace URL". `NodeIdResolver` still accepts a bare index as it does for
+  1.1 (reporting it as an unverified baked-in index); no 2.0 conformance rule warns about it yet.
+- **Forcing 1.1 on a 2.0 file explains little.** The 1.1 rules have no mirror of the 2.0 "1.1 library
+  in a 2.0 file" check, so a 2.0 file read as 1.1 shows only "no ServiceControl instance matches
+  RefID" per service.
 
 ## From the security-ui (phase 6) implementation
 

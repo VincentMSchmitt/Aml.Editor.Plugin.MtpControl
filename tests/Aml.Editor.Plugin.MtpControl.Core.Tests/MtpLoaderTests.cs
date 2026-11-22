@@ -94,17 +94,33 @@ public class MtpLoaderTests
         Assert.Equal(VersionSource.Forced, loaded.Extraction.Value!.Version!.Source);
     }
 
-    /// <summary>
-    /// Until <c>Mtp20Profile</c> exists (MTP-CTL-04) a 2.0 file is recognised but not read. It must fail
-    /// with a reason, never fall through to the 1.1 algorithm on its own. MTP-CTL-04 replaces this fact.
-    /// </summary>
     [Fact]
-    public void A_2_0_file_fails_with_a_reason_while_no_2_0_profile_exists()
+    public void A_2_0_file_is_read_with_the_2_0_profile()
     {
         var loaded = MtpLoader.Load(FixtureLoader.Load("TiaBohrmodul_Mtp20.aml"));
 
         Assert.Equal(MtpVersion.Mtp20, loaded.Version.InUse);
-        Assert.False(loaded.Extraction.IsOk);
-        Assert.Contains("MTP 2.0", loaded.Extraction.Error);
+        Assert.True(loaded.Extraction.IsOk, loaded.Extraction.Error);
+
+        var model = loaded.Extraction.Value!;
+        Assert.Equal(MtpVersion.Mtp20, model.Version!.InUse);
+        Assert.Equal(42, Assert.Single(model.Services).Nodes.Count);
+        Assert.Equal("opc.tcp://192.168.0.1:4840", Assert.Single(model.EndpointCandidates).Url);
+    }
+
+    [Fact]
+    public void Forcing_2_0_on_a_1_1_file_reads_it_with_the_2_0_profile()
+    {
+        var loaded = MtpLoader.Load(FixtureLoader.DrillingModule(), MtpVersion.Mtp20);
+
+        Assert.True(loaded.Extraction.IsOk, loaded.Extraction.Error);
+        Assert.Equal(MtpVersion.Mtp11, loaded.Version.FileVersion);
+        Assert.Equal(MtpVersion.Mtp20, loaded.Version.InUse);
+
+        // The 2.0 profile finds none of a 1.1 file's DataAssemblies or servers — and says so.
+        var model = loaded.Extraction.Value!;
+        Assert.All(model.Services, s => Assert.Empty(s.Nodes));
+        Assert.Empty(model.EndpointCandidates);
+        Assert.Contains(model.Warnings, w => w.StartsWith("MTP V2.0.0", StringComparison.Ordinal));
     }
 }

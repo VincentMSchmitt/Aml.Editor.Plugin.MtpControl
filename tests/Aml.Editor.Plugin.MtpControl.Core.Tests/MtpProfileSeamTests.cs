@@ -89,7 +89,7 @@ public class MtpProfileSeamTests
         public Func<CAEXDocument, InternalElementType, IEnumerable<InternalElementType>> Servers { get; init; } =
             Base.LocateServers;
 
-        public Func<ExternalInterfaceType, InternalElementType, AttributeType, byte> Access { get; init; } =
+        public Func<ExternalInterfaceType, InternalElementType, AttributeType, byte?> Access { get; init; } =
             Base.ResolveAccess;
 
         public string Standard { get; init; } = Base.CitedStandard;
@@ -107,7 +107,7 @@ public class MtpProfileSeamTests
         public override IEnumerable<InternalElementType> LocateServers(
             CAEXDocument document, InternalElementType moduleTypePackage) => Servers(document, moduleTypePackage);
 
-        public override byte ResolveAccess(
+        public override byte? ResolveAccess(
             ExternalInterfaceType item, InternalElementType owner, AttributeType variable) => Access(item, owner, variable);
     }
 }

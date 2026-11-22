@@ -48,10 +48,11 @@ public sealed class Mtp11Profile : MtpProfile
         AllInternalElements(document).Where(e => e.RefBaseSystemUnitPath == OpcUaServerSuc);
 
     /// <summary>
-    /// The <c>Access</c> attribute on the OPC UA item itself (Blatt 5.1). Absent or unparseable reads as 0.
+    /// The <c>Access</c> attribute on the OPC UA item itself (Blatt 5.1). Absent or unparseable reads as 0 and
+    /// is never null — the original 1.1 behaviour, kept unchanged, so a 1.1 file is not warned about it.
     /// </summary>
     /// <inheritdoc />
-    public override byte ResolveAccess(ExternalInterfaceType item, InternalElementType owner, AttributeType variable)
+    public override byte? ResolveAccess(ExternalInterfaceType item, InternalElementType owner, AttributeType variable)
     {
         _ = byte.TryParse(item.Attribute["Access"]?.Value, out var access);
         return access;
