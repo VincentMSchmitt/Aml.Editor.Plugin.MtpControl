@@ -23,6 +23,7 @@ public class ExtractionMatrixTests
         // file, services, procedures, total nodes, endpoints (comma-joined, in document order)
         { "DrillingModule.aml", 5, 7, 210, "opc.tcp://localhost:4840" },
         { "StampingModule.aml", 1, 1,  42, "opc.tcp://192.168.2.20:4840" },
+        { "TiaBohrmodul_Mtp11.aml", 1, 3, 42, "opc.tcp://192.168.0.1:4840" },
     };
 
     [Theory]
@@ -118,6 +119,22 @@ public class ExtractionMatrixTests
                     Assert.True(service.Nodes.ContainsKey(name),
                         $"{file}: service '{service.ElementName}' is missing {name}")));
         }
+    }
+
+    /// <summary>
+    /// The TIA Portal 1.1 export declares no node-ID attribute type on its <c>Identifier</c>s, so before the
+    /// <c>AttributeDataType</c> fallback every node came out <see cref="NodeIdKind.Unknown"/> and none could
+    /// be bound. This is the regression for that.
+    /// </summary>
+    [Fact]
+    public void Every_TIA_1_1_service_node_gets_a_node_id_kind()
+    {
+        var model = MtpModelExtractor.Extract(FixtureLoader.Load("TiaBohrmodul_Mtp11.aml"), Mtp11Profile.Instance).Value!;
+
+        var nodes = model.Services.SelectMany(s => s.Nodes.Values).ToList();
+
+        Assert.Equal(42, nodes.Count);
+        Assert.All(nodes, node => Assert.NotEqual(NodeIdKind.Unknown, node.Kind));
     }
 
     [Fact]

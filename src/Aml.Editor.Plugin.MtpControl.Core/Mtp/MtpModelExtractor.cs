@@ -209,35 +209,13 @@ public static class MtpModelExtractor
             }
 
             var access = profile.ResolveAccess(item, instance, attribute);
-            var kind = ToNodeIdKind(identifierAttribute?.RefAttributeType, profile.NodeIdTypeLibPrefix);
+            // Fallback use is reported once per file by ConformanceChecker, not per node here.
+            var kind = NodeKindResolver.Resolve(identifierAttribute).Kind;
 
             nodes[variableName] = new NodeRef(ns, identifier, access, kind);
         }
 
         return nodes;
-    }
-
-    /// <summary>
-    /// Maps the <c>Identifier</c> attribute's own <c>RefAttributeType</c> to the NodeId encoding it
-    /// declares. An unrecognised or absent type is <see cref="NodeIdKind.Unknown"/> — never
-    /// defaulted to <see cref="NodeIdKind.String"/>, because silently guessing the encoding is the
-    /// failure this type exists to prevent.
-    /// </summary>
-    private static NodeIdKind ToNodeIdKind(string? identifierRefAttributeType, string libraryPrefix)
-    {
-        if (identifierRefAttributeType is null) return NodeIdKind.Unknown;
-
-        var prefix = libraryPrefix + "/";
-        if (!identifierRefAttributeType.StartsWith(prefix, StringComparison.Ordinal)) return NodeIdKind.Unknown;
-
-        return identifierRefAttributeType[prefix.Length..] switch
-        {
-            "OPCUAStringNodeIDType" => NodeIdKind.String,
-            "OPCUANumericNodeIDType" => NodeIdKind.Numeric,
-            "OPCUAGuidNodeIDType" => NodeIdKind.Guid,
-            "OPCUAOpaqueNodeIDType" => NodeIdKind.Opaque,
-            _ => NodeIdKind.Unknown
-        };
     }
 
     /// <summary>The module's root element, wherever it sits.</summary>

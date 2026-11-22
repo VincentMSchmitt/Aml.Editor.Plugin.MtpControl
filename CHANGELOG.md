@@ -19,12 +19,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `MtpLoader` (Core): the single entry point that detects the version, picks its profile and extracts.
   The result carries the `MtpVersionInfo` on success and on refusal; `PeaModel` gains `Version`. A
   recognised MTP 2.0 file fails with a reason until the 2.0 profile exists. Not called by the panel yet.
+- Node-ID kind fallback (`NodeKindResolver`, Core): an OPC UA item's `Identifier` with no derived
+  node-ID attribute type, or only the base `OPCUABaseNodeIDType`, now takes its kind from
+  `AttributeDataType` (`xs:string` → String, `xs:ID` → Guid, `xs:base64Binary` → Opaque, integer types →
+  Numeric), and the file gets one VDI/VDE/NAMUR 2658 Blatt 5.1 Table 33 conformance warning. The TIA
+  Portal 1.1 export becomes bindable — before, all of its nodes came out `Unknown` and were rejected.
 
 ### Changed
 
 - Extraction reads through a per-version `MtpProfile` (`Core/Mtp/Profiles/`): `MtpModelExtractor.Extract`,
   `EndpointResolver.Resolve` and `ConformanceChecker.Check` now take the profile, and `Mtp11Profile` holds
   the existing MTP 1.1 class paths and steps unchanged. No behaviour change for 1.1 files.
+- An explicit node-ID attribute type is matched on its last path segment, so the MTP 2.0 library's
+  `MTPServerAssemblyATLib/OPCUABaseNodeIDType/OPCUA*NodeIDType` resolves as well as the 1.1 one.
+  `MtpProfile.NodeIdTypeLibPrefix` is removed — nothing reads it any more.
 
 ## [1.0.1] - 2026-08-21
 

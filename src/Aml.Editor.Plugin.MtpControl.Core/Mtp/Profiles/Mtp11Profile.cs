@@ -39,9 +39,6 @@ public sealed class Mtp11Profile : MtpProfile
     public override string OpcUaServerSuc => "MTPCommunicationSUCLib/ServerAssembly/OPCUAServer";
 
     /// <inheritdoc />
-    public override string NodeIdTypeLibPrefix => "MTPCommunicationATLib";
-
-    /// <inheritdoc />
     public override IEnumerable<InternalElementType> LocateDataAssemblies(
         CAEXDocument document, InternalElementType moduleTypePackage) => AllInternalElements(document);
 

@@ -12,9 +12,11 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Mtp;
 /// <param name="Identifier">The node identifier, e.g. <c>|var|CODESYS Control Win V3.…</c>.</param>
 /// <param name="Access">The declared access level; the fixtures use 1 and 3.</param>
 /// <param name="Kind">
-/// The OPC UA <c>NodeId</c> encoding this identifier must be built as, taken from the
-/// <c>Identifier</c> attribute's own <c>RefAttributeType</c>. Both fixtures use only
-/// <see cref="NodeIdKind.String"/>, but MTP declares four kinds; an unrecognised or absent type is
-/// <see cref="NodeIdKind.Unknown"/>, never silently defaulted to <see cref="NodeIdKind.String"/>.
+/// The OPC UA <c>NodeId</c> encoding this identifier must be built as, decided by
+/// <see cref="NodeKindResolver"/>: from the <c>Identifier</c> attribute's own <c>RefAttributeType</c> when it
+/// names one of the four derived node-ID types, otherwise — no type, or only the base
+/// <c>OPCUABaseNodeIDType</c> — from its <c>AttributeDataType</c>, with a conformance warning on the model.
+/// Every real file seen so far yields only <see cref="NodeIdKind.String"/>. Anything neither route
+/// settles is <see cref="NodeIdKind.Unknown"/> — never a blind default to <see cref="NodeIdKind.String"/>.
 /// </param>
 public sealed record NodeRef(string Namespace, string Identifier, byte Access, NodeIdKind Kind);

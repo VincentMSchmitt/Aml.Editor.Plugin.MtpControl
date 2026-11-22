@@ -47,9 +47,6 @@ public abstract class MtpProfile
     /// <summary>The system-unit class of a declared OPC UA server, which carries the <c>Endpoint</c>.</summary>
     public abstract string OpcUaServerSuc { get; }
 
-    /// <summary>The attribute-type library the <c>OPCUA*NodeIDType</c> types of an item's <c>Identifier</c> come from.</summary>
-    public abstract string NodeIdTypeLibPrefix { get; }
-
     /// <summary>The elements among which <c>ServiceControl</c> and <c>ProcedureHealthView</c> instances are searched.</summary>
     /// <param name="document">The document being read.</param>
     /// <param name="moduleTypePackage">Its <see cref="ModuleTypePackageSuc"/> element.</param>

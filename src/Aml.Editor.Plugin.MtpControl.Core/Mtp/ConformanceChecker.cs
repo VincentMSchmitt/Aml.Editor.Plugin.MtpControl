@@ -15,6 +15,10 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Mtp;
 /// Every check scans the document independently of the extraction chain, because the most severe
 /// deviation breaks that chain at its first hop.
 ///
+/// One deviation is the exception: an <c>Identifier</c> with no derived node-ID type is still read, its kind
+/// taken from <c>AttributeDataType</c> by <see cref="NodeKindResolver"/>. That fallback is warned here, once
+/// per file, so it is never silent.
+///
 /// The class paths and the cited standard come from the <see cref="MtpProfile"/>. The rules themselves are
 /// the VDI/VDE/NAMUR 2658 (MTP 1.1) ones; MTP 2.0 rules arrive with <c>Mtp20Profile</c>.
 /// </summary>
@@ -45,6 +49,7 @@ public static class ConformanceChecker
         CheckProcedureClass(elements, citation, findings);
         CheckServiceControlClass(elements, profile, findings);
         CheckUntypedLinks(elements, profile, findings);
+        CheckNodeIdTypes(elements, profile, findings);
 
         return findings;
     }
@@ -137,5 +142,38 @@ public static class ConformanceChecker
             + $"'MTPATLib/IDReferenceType/{IdLinkAttributeType}'. This MTP has {untyped} attribute(s) "
             + "holding an OPC UA item reference with no RefAttributeType, so they cannot be "
             + "distinguished from static values and are not read as node references.");
+    }
+
+    /// <summary>
+    /// Deviation 5 — Blatt 5.1 Table 33: an item's <c>Identifier</c> declares its node-ID kind through an
+    /// attribute type derived from <c>OPCUABaseNodeIDType</c>. Items with no type, or only the base type, are
+    /// still read through <see cref="NodeKindResolver"/>'s <c>AttributeDataType</c> fallback; this reports that
+    /// once for the whole file, and says how many could not be typed even that way.
+    /// </summary>
+    private static void CheckNodeIdTypes(
+        IReadOnlyList<InternalElementType> elements, MtpProfile profile, List<string> findings)
+    {
+        var fallbacks = elements
+            .SelectMany(e => e.ExternalInterface)
+            .Where(i => i.RefBaseClassPath == profile.OpcUaItemClass)
+            .Select(i => i.Attribute["Identifier"])
+            .Where(identifier => identifier is not null)
+            .Select(NodeKindResolver.Resolve)
+            .Where(resolution => resolution.FromAttributeDataType)
+            .ToList();
+
+        if (fallbacks.Count == 0) return;
+
+        var untyped = fallbacks.Count(resolution => resolution.Kind == NodeIdKind.Unknown);
+        var consequence = untyped == 0
+            ? "their kind was taken from AttributeDataType instead (xs:string = String, xs:ID = Guid, "
+              + "xs:base64Binary = Opaque, integer types = Numeric)"
+            : $"their kind was taken from AttributeDataType instead, but {untyped} of them carry a data type "
+              + "that maps to no node-ID kind and cannot be bound";
+
+        findings.Add(
+            $"{profile.CitedStandard} Blatt 5.1 Table 33: an OPC UA item's Identifier must declare its node-ID "
+            + $"kind through an attribute type derived from '{NodeKindResolver.BaseNodeIdType}'. This MTP has "
+            + $"{fallbacks.Count} Identifier(s) with no type or only the base type, so {consequence}.");
     }
 }

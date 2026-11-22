@@ -29,7 +29,6 @@ public class MtpProfileSeamTests
         Assert.Equal("MTPDataObjectSUCLib/DataAssembly/ServiceElement/ProcedureHealthView", profile.ProcedureHealthViewSuc);
         Assert.Equal("MTPCommunicationICLib/DataItem/OPCUAItem", profile.OpcUaItemClass);
         Assert.Equal("MTPCommunicationSUCLib/ServerAssembly/OPCUAServer", profile.OpcUaServerSuc);
-        Assert.Equal("MTPCommunicationATLib", profile.NodeIdTypeLibPrefix);
     }
 
     [Fact]
@@ -101,7 +100,6 @@ public class MtpProfileSeamTests
         public override string ProcedureHealthViewSuc => Base.ProcedureHealthViewSuc;
         public override string OpcUaItemClass => Base.OpcUaItemClass;
         public override string OpcUaServerSuc => Base.OpcUaServerSuc;
-        public override string NodeIdTypeLibPrefix => Base.NodeIdTypeLibPrefix;
 
         public override IEnumerable<InternalElementType> LocateDataAssemblies(
             CAEXDocument document, InternalElementType moduleTypePackage) => DataAssemblies(document, moduleTypePackage);

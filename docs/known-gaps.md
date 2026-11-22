@@ -116,6 +116,12 @@ just deprioritized.
   all four `NodeIdKind` encodings (`Numeric`, `Guid`, `Opaque`, `String`) with synthetic `NodeRef`s,
   including their malformed-identifier failure paths — but `Numeric`/`Guid`/`Opaque` remain
   untested against a real MTP or a real server, since no available fixture declares them.
+- **The `AttributeDataType` node-kind fallback is measured on one exporter only.** The TIA Portal
+  1.1 export (`TiaBohrmodul_Mtp11`, 1,995 untyped `Identifier`s, all `xs:string`) is the only real
+  file that needs it. The ABB 1.1 case (base-only `OPCUABaseNodeIDType`) and the non-string mappings
+  (`xs:ID`, `xs:base64Binary`, integer types) are covered only by synthetic rewrites of
+  `StampingModule` in `NodeKindFallbackTests`, and no fallback-typed node has been bound against a
+  live TIA server yet.
 
 ## From the security-ui (phase 6) implementation
 
