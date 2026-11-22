@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `MtpVersionDetector` (Core): decides whether a document is MTP 1.1 or MTP 2.0 before extraction —
+  from the manifest declaration (exact whitelist: `VDI/VDE/NAMUR 2658-1:Manifest` 1.1.0,
+  `ModuleTypePackage:Manifest.Base` 2.0.0), inferred from the aspect structure when nothing is declared,
+  or forced by the user. Any other declared version or manifest identifier is refused with a reason and
+  can never be forced. Not wired into extraction or the panel yet.
+- Test fixtures: the paired TIA Portal Bohrmodul export as MTP 1.1 and MTP 2.0 (`TiaBohrmodul_Mtp11`,
+  `TiaBohrmodul_Mtp20`, `.aml` and `.mtp`), and four synthetic version-detection fixtures.
+
 ## [1.0.1] - 2026-08-21
 
 ### Changed

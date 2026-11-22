@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synthetic MtpVersionDetector fixture: no manifest declaration, both MTP 1.1 (CommunicationSet) and MTP 2.0 (DataAssemblySet + ServerAssemblySet) structure. Hand-written; carries only what version detection reads. -->
+<CAEXFile SchemaVersion="3.0" FileName="Undeclared_Ambiguous.aml" xmlns="http://www.dke.de/CAEX">
+  <SuperiorStandardVersion>AutomationML 2.1</SuperiorStandardVersion>
+  <SourceDocumentInformation OriginName="Aml.Editor.Plugin.MtpControl test fixtures" OriginID="MtpControl.Core.Tests" OriginVersion="1.0" LastWritingDateTime="2026-11-22T00:00:00+01:00" />
+  <InstanceHierarchy Name="ModuleTypePackage">
+    <Version>1.0.0</Version>
+    <InternalElement Name="SyntheticModule" ID="00000000-0000-4000-8000-000200000005" RefBaseSystemUnitPath="MTPSUCLib/ModuleTypePackage">
+      <InternalElement Name="Communication" ID="00000000-0000-4000-8000-000200000001" RefBaseSystemUnitPath="MTPSUCLib/CommunicationSet" />
+      <InternalElement Name="ServerAssemblies" ID="00000000-0000-4000-8000-000200000002" RefBaseSystemUnitPath="MTPServerAssemblySUCLib/ServerAssemblySet" />
+      <InternalElement Name="DataAssemblies" ID="00000000-0000-4000-8000-000200000003" RefBaseSystemUnitPath="MTPDataAssemblySUCLib/DataAssemblySet" />
+      <InternalElement Name="Services" ID="00000000-0000-4000-8000-000200000004" RefBaseSystemUnitPath="MTPServiceSUCLib/ServiceSet" />
+    </InternalElement>
+  </InstanceHierarchy>
+</CAEXFile>
