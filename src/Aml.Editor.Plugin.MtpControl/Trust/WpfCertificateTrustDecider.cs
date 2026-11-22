@@ -17,6 +17,7 @@ namespace Aml.Editor.Plugin.MtpControl.Trust;
 /// </summary>
 public sealed class WpfCertificateTrustDecider(Dispatcher dispatcher) : ICertificateTrustDecider
 {
+    /// <inheritdoc />
     public Task<CertificateTrustDecision> DecideAsync(CertificateInfo certificate, CancellationToken ct)
     {
         try

@@ -13,14 +13,24 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Trust;
 /// </summary>
 public sealed class CertificateTrustStore(PkiPaths pki)
 {
+    /// <summary>Lists the certificates in the trusted-peer store.</summary>
+    /// <param name="ct">Cancels the read.</param>
+    /// <returns>Every trusted peer certificate.</returns>
     public Task<IReadOnlyList<CertificateInfo>> ListTrustedAsync(CancellationToken ct) =>
         ListAsync(pki.TrustedPeer, ct);
 
+    /// <summary>Lists the certificates in the rejected store.</summary>
+    /// <param name="ct">Cancels the read.</param>
+    /// <returns>Every rejected certificate.</returns>
     public Task<IReadOnlyList<CertificateInfo>> ListRejectedAsync(CancellationToken ct) =>
         ListAsync(pki.Rejected, ct);
 
     /// <summary>Moves a certificate from the rejected store to the trusted-peer store. Returns
     /// <c>false</c>, touching neither store, if no rejected certificate has this thumbprint.</summary>
+    /// <summary>Moves a certificate from the rejected store to the trusted-peer store.</summary>
+    /// <param name="thumbprint">Which certificate to promote.</param>
+    /// <param name="ct">Cancels the move.</param>
+    /// <returns>True when it was found and promoted; false when no such certificate was rejected.</returns>
     public async Task<bool> PromoteAsync(string thumbprint, CancellationToken ct)
     {
         var rejectedStore = OpenStore(pki.Rejected);
@@ -58,12 +68,23 @@ public sealed class CertificateTrustStore(PkiPaths pki)
         }
     }
 
+    /// <summary>Removes a certificate from the trusted-peer store, so it is prompted for again.</summary>
+    /// <param name="thumbprint">Which certificate to remove.</param>
+    /// <param name="ct">Cancels the removal.</param>
+    /// <returns>True when it was found and removed.</returns>
     public Task<bool> DeleteTrustedAsync(string thumbprint, CancellationToken ct) =>
         DeleteAsync(pki.TrustedPeer, thumbprint, ct);
 
+    /// <summary>Removes a certificate from the rejected store.</summary>
+    /// <param name="thumbprint">Which certificate to remove.</param>
+    /// <param name="ct">Cancels the removal.</param>
+    /// <returns>True when it was found and removed.</returns>
     public Task<bool> DeleteRejectedAsync(string thumbprint, CancellationToken ct) =>
         DeleteAsync(pki.Rejected, thumbprint, ct);
 
+    /// <summary>Reads this client's own application instance certificate.</summary>
+    /// <param name="ct">Cancels the read.</param>
+    /// <returns>The certificate, or null when none has been generated yet.</returns>
     public async Task<CertificateInfo?> GetOwnCertificateAsync(CancellationToken ct)
     {
         var store = OpenStore(pki.Own);
@@ -82,6 +103,12 @@ public sealed class CertificateTrustStore(PkiPaths pki)
     /// <c>ApplicationInstance.CheckApplicationInstanceCertificatesAsync</c> call already creates a
     /// new certificate when none exists, so regeneration is naturally lazy, on the next connection
     /// attempt (design spec §2.3).</summary>
+    /// <summary>
+    /// Replaces this client's own application instance certificate. Every server that had trusted
+    /// the old one will prompt again.
+    /// </summary>
+    /// <param name="ct">Cancels the regeneration.</param>
+    /// <returns>A task that completes once the new certificate is in the own store.</returns>
     public async Task RegenerateOwnCertificateAsync(CancellationToken ct)
     {
         var store = OpenStore(pki.Own);

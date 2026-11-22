@@ -102,11 +102,25 @@ public static class ServiceStateMachine
         [ServiceStateValue.Resetting] = ServiceStateValue.Idle,
     };
 
+    /// <summary>Whether a state is one the PEA leaves on its own, with no operator involvement.</summary>
+    /// <param name="state">The state to test.</param>
+    /// <returns>True for a transitional state such as Starting or Stopping.</returns>
     public static bool IsTransient(ServiceStateValue state) => TransientStates.Contains(state);
 
+    /// <summary>The states a command may be issued from, per VDI/VDE/NAMUR 2658 Blatt 4.</summary>
+    /// <param name="command">The command to look up.</param>
+    /// <returns>Its scope, or an empty set for a command with none.</returns>
     public static IReadOnlySet<ServiceStateValue> IssuableFrom(ServiceCommand command) =>
         Scope.TryGetValue(command, out var states) ? states : new HashSet<ServiceStateValue>();
 
+    /// <summary>
+    /// Whether a command is in scope from a state. Only half the gate — the PEA's live
+    /// <c>CommandEn</c> mask must permit it too, so a wrong entry here can only hide a command,
+    /// never offer one the PEA would refuse.
+    /// </summary>
+    /// <param name="command">The command to test.</param>
+    /// <param name="from">The state the service is currently in.</param>
+    /// <returns>True when the standard allows this command from this state.</returns>
     public static bool IsInScope(ServiceCommand command, ServiceStateValue from) =>
         Scope.TryGetValue(command, out var states) && states.Contains(from);
 

@@ -18,6 +18,11 @@ public sealed record PeaConnectionOptions(
     SubscriptionOptions Subscription,
     PkiPaths Pki)
 {
+    /// <summary>
+    /// Checks the options are internally consistent, so a bad combination fails here with a clear
+    /// message rather than at the server after a round trip.
+    /// </summary>
+    /// <exception cref="ArgumentException">A field is missing, malformed, or contradicts another.</exception>
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(EndpointUrl))

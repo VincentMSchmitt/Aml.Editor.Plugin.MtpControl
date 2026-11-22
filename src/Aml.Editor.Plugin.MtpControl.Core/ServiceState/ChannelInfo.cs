@@ -12,6 +12,9 @@ namespace Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 /// </summary>
 public readonly record struct ChannelInfo(uint Value, string DisplayName, bool IsRecognised)
 {
+    /// <summary>Decodes a raw channel reading, never guessing at an unrecognised value.</summary>
+    /// <param name="raw">The value read from <c>StateChannel</c> or <c>SrcChannel</c>.</param>
+    /// <returns>The decoded reading, flagged unrecognised when the value is not 0 or 1.</returns>
     public static ChannelInfo From(uint raw) => raw switch
     {
         0 => new ChannelInfo(raw, "Operator", IsRecognised: true),

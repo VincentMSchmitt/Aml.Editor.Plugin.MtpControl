@@ -69,6 +69,15 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     private CertificateInfo? _ownCertificate;
     private string _ownCertificateText = "Loading…";
 
+    /// <summary>Loads the current settings and builds every tab's state.</summary>
+    /// <param name="store">Where settings are loaded from and saved to.</param>
+    /// <param name="controller">The controller, used to write an edited endpoint back to the MTP.</param>
+    /// <param name="mtpEndpoint">The endpoint declared by the loaded MTP, and the Reset target.</param>
+    /// <param name="initialEndpointUrl">The URL currently in effect, which may be an override.</param>
+    /// <param name="currentSessionName">The session name currently in effect.</param>
+    /// <param name="currentApplicationName">The application name currently in effect.</param>
+    /// <param name="currentSessionTimeoutSeconds">The session timeout currently in effect.</param>
+    /// <param name="saveDocument">Saves the editor's document; returns false if the user declined.</param>
     public SettingsWindowViewModel(
         IPluginSettingsStore<PluginSettings> store, PeaController controller, EndpointCandidate mtpEndpoint,
         string initialEndpointUrl, string currentSessionName, string currentApplicationName,
@@ -149,36 +158,42 @@ public sealed class SettingsWindowViewModel : ViewModelBase
     /// <summary>Raised by both Save (after a successful save) and Cancel; the window closes itself.</summary>
     public event EventHandler? CloseRequested;
 
+    /// <summary>Start the panel in Monitor rather than Control mode.</summary>
     public bool StartInMonitorMode
     {
         get => _startInMonitorMode;
         set => SetField(ref _startInMonitorMode, value);
     }
 
+    /// <summary>Ask before Stop, Abort or Hold.</summary>
     public bool ConfirmDisruptiveCommands
     {
         get => _confirmDisruptiveCommands;
         set => SetField(ref _confirmDisruptiveCommands, value);
     }
 
+    /// <summary>Double-clicking a service row shows it in the editor's AML tree.</summary>
     public bool SelectInTreeOnDoubleClick
     {
         get => _selectInTreeOnDoubleClick;
         set => SetField(ref _selectInTreeOnDoubleClick, value);
     }
 
+    /// <summary>Repack the source container on every save of its extracted AML, unprompted.</summary>
     public bool AutoRepackOnSave
     {
         get => _autoRepackOnSave;
         set => SetField(ref _autoRepackOnSave, value);
     }
 
+    /// <summary>Warn when an MTP is loaded that this plugin cannot repack.</summary>
     public bool WarnWhenMtpNotOpenedAsContainer
     {
         get => _warnWhenMtpNotOpenedAsContainer;
         set => SetField(ref _warnWhenMtpNotOpenedAsContainer, value);
     }
 
+    /// <summary>The error currently on show, or null when there is none.</summary>
     public string? ErrorText
     {
         get => _errorText;
@@ -187,6 +202,7 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
     // Connection tab
 
+    /// <summary>The endpoint URL to connect to. May differ from what the MTP declares.</summary>
     public string EndpointUrl
     {
         get => _endpointUrl;
@@ -197,12 +213,17 @@ public sealed class SettingsWindowViewModel : ViewModelBase
             ResetEndpointCommand.RaiseCanExecuteChanged();
         }
     }
+    /// <summary>The session name presented to the server.</summary>
     public string SessionName { get => _sessionName; set => SetField(ref _sessionName, value); }
+    /// <summary>The application name presented to the server.</summary>
     public string ApplicationName { get => _applicationName; set => SetField(ref _applicationName, value); }
+    /// <summary>How long the server should keep the session alive without contact.</summary>
     public int SessionTimeoutSeconds { get => _sessionTimeoutSeconds; set => SetField(ref _sessionTimeoutSeconds, value); }
 
+    /// <summary>Restores <see cref="EndpointUrl"/> to what the MTP itself declares.</summary>
     public RelayCommand ResetEndpointCommand { get; private set; } = null!;
 
+    /// <summary>Writes the edited endpoint back into the MTP document.</summary>
     public AsyncRelayCommand ApplyToMtpCommand { get; }
 
     private bool CanApplyToMtp() =>
@@ -238,17 +259,25 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
     // Certificates tab
 
+    /// <summary>The Certificates tab's own view model.</summary>
     public CertificateManagerViewModel CertificatesTab { get; private set; } = null!;
 
+    /// <summary>This client's own application instance certificate, if one exists yet.</summary>
     public CertificateInfo? OwnCertificate { get => _ownCertificate; private set => SetField(ref _ownCertificate, value); }
 
+    /// <summary>The own certificate summarised for display, or a placeholder when there is none.</summary>
     public string OwnCertificateText { get => _ownCertificateText; private set => SetField(ref _ownCertificateText, value); }
 
+    /// <summary>Replaces the own certificate. Every server that trusted the old one will prompt again.</summary>
     public AsyncRelayCommand RegenerateOwnCertificateCommand { get; private set; } = null!;
 
+    /// <summary>Folder holding trusted peer certificates.</summary>
     public string TrustedPeerPath => PkiPaths.Default.TrustedPeer;
+    /// <summary>Folder holding trusted issuer (CA) certificates.</summary>
     public string TrustedIssuerPath => PkiPaths.Default.TrustedIssuer;
+    /// <summary>Folder holding rejected certificates.</summary>
     public string RejectedPath => PkiPaths.Default.Rejected;
+    /// <summary>Folder holding this client's own certificate.</summary>
     public string OwnPath => PkiPaths.Default.Own;
 
     private async Task LoadOwnCertificateAsync()
@@ -274,14 +303,19 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
     // Security tab
 
+    /// <summary>Whether messages are signed, signed and encrypted, or neither.</summary>
     public MessageSecurityMode SecurityMode { get => _securityMode; set => SetField(ref _securityMode, value); }
+    /// <summary>The security policy URI to negotiate. Must agree with <see cref="SecurityMode"/>.</summary>
     public string SecurityPolicyUri { get => _securityPolicyUri; set => SetField(ref _securityPolicyUri, value); }
 
+    /// <summary>The security modes offered in the Security tab.</summary>
     public IReadOnlyList<MessageSecurityMode> AvailableSecurityModes { get; } =
         [MessageSecurityMode.None, MessageSecurityMode.Sign, MessageSecurityMode.SignAndEncrypt];
 
+    /// <summary>Policies the server actually advertises, filled in by <see cref="DiscoverCommand"/>.</summary>
     public ObservableCollection<string> DiscoveredPolicies { get; }
 
+    /// <summary>Queries the endpoint for the security policies it advertises.</summary>
     public AsyncRelayCommand DiscoverCommand { get; }
 
     private async Task DiscoverAsync()
@@ -296,45 +330,64 @@ public sealed class SettingsWindowViewModel : ViewModelBase
 
     // Identity tab
 
+    /// <summary>Which kind of identity to present when connecting.</summary>
     public IdentityKind Identity { get => _identity; set => SetField(ref _identity, value); }
+    /// <summary>The user name for a username identity.</summary>
     public string? IdentityUserName { get => _identityUserName; set => SetField(ref _identityUserName, value); }
+    /// <summary>The password, held only in memory here and saved to the Windows Credential Manager.</summary>
     public string? IdentityPassword { get => _identityPassword; set => SetField(ref _identityPassword, value); }
+    /// <summary>Thumbprint of the Windows-store certificate to authenticate with.</summary>
     public string? IdentityCertificateThumbprint
     {
         get => _identityCertificateThumbprint;
         set => SetField(ref _identityCertificateThumbprint, value);
     }
+    /// <summary>Path to a <c>.pfx</c> to authenticate with. Not yet usable end to end — no password prompt exists.</summary>
     public string? IdentityCertificatePfxPath
     {
         get => _identityCertificatePfxPath;
         set => SetField(ref _identityCertificatePfxPath, value);
     }
 
+    /// <summary>The identity kinds offered in the Identity tab.</summary>
     public IReadOnlyList<IdentityKind> AvailableIdentityKinds { get; } =
         [IdentityKind.Anonymous, IdentityKind.UserName, IdentityKind.Certificate];
 
     // Subscriptions tab
 
+    /// <summary>How often the server sends a batch of changes, in milliseconds.</summary>
     public int PublishingIntervalMs { get => _publishingIntervalMs; set => SetField(ref _publishingIntervalMs, value); }
+    /// <summary>How often the server samples each monitored item, in milliseconds.</summary>
     public int SamplingIntervalMs { get => _samplingIntervalMs; set => SetField(ref _samplingIntervalMs, value); }
+    /// <summary>How many samples the server queues per item between publishes.</summary>
     public uint QueueSize { get => _queueSize; set => SetField(ref _queueSize, value); }
+    /// <summary>On a full queue, drop the oldest sample rather than the newest.</summary>
     public bool DiscardOldest { get => _discardOldest; set => SetField(ref _discardOldest, value); }
+    /// <summary>Publish intervals with no data before the server sends a keep-alive.</summary>
     public uint KeepAliveCount { get => _keepAliveCount; set => SetField(ref _keepAliveCount, value); }
+    /// <summary>Publish intervals with no contact before the server drops the subscription.</summary>
     public uint LifetimeCount { get => _lifetimeCount; set => SetField(ref _lifetimeCount, value); }
+    /// <summary>How long the reconnect handler waits between recovery attempts, in seconds.</summary>
     public int ReconnectPeriodSeconds { get => _reconnectPeriodSeconds; set => SetField(ref _reconnectPeriodSeconds, value); }
 
     // Retry & reconnect tab
 
+    /// <summary>How many connect attempts to make in total, including the first.</summary>
     public int RetryAttempts { get => _retryAttempts; set => SetField(ref _retryAttempts, value); }
+    /// <summary>The wait before the second connect attempt; doubles thereafter.</summary>
     public int RetryInitialDelaySeconds { get => _retryInitialDelaySeconds; set => SetField(ref _retryInitialDelaySeconds, value); }
+    /// <summary>The ceiling the retry doubling is capped at, in seconds.</summary>
     public int RetryMaxDelaySeconds { get => _retryMaxDelaySeconds; set => SetField(ref _retryMaxDelaySeconds, value); }
+    /// <summary>How long any single connect attempt may take, in seconds.</summary>
     public int RetryAttemptTimeoutSeconds { get => _retryAttemptTimeoutSeconds; set => SetField(ref _retryAttemptTimeoutSeconds, value); }
 
+    /// <summary>Validates every tab, persists the settings, and closes the window.</summary>
     public AsyncRelayCommand SaveCommand { get; }
 
+    /// <summary>Closes the window without saving.</summary>
     public RelayCommand CancelCommand { get; }
 
-    /// <summary>Set once a save has actually completed; <see cref="PluginView"/> reads this via
+    /// <summary>Set once a save has actually completed; <see cref="Views.PluginView"/> reads this via
     /// <c>window.Closed</c> to decide whether to write the (possibly edited) session-scoped values
     /// back to <see cref="PeaPanelViewModel"/>.</summary>
     public bool Saved { get; private set; }

@@ -6,6 +6,8 @@ namespace Aml.Editor.Plugin.MtpControl.Views;
 
 public partial class SettingsWindow : MetroWindow
 {
+    /// <summary>Creates the window over its view model.</summary>
+    /// <param name="viewModel">Supplies every tab's state and commands.</param>
     public SettingsWindow(SettingsWindowViewModel viewModel)
     {
         InitializeComponent();

@@ -15,9 +15,18 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Mtp;
 /// </summary>
 public enum NodeIdKind
 {
+    /// <summary>Unrecognised or absent. Never resolve this as if it were <see cref="String"/>.</summary>
     Unknown = 0,
+
+    /// <summary>A string identifier (<c>OPCUAStringNodeIDType</c>). The only kind seen in real data.</summary>
     String,
+
+    /// <summary>An unsigned integer identifier (<c>OPCUANumericNodeIDType</c>).</summary>
     Numeric,
+
+    /// <summary>A GUID identifier (<c>OPCUAGuidNodeIDType</c>).</summary>
     Guid,
+
+    /// <summary>An opaque byte-string identifier (<c>OPCUAOpaqueNodeIDType</c>).</summary>
     Opaque
 }

@@ -68,7 +68,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     /// discarded and re-parsed from disk (parent design spec §6.1 "one document, not two").</summary>
     private CAEXDocument? _pendingLiveDocument;
 
-    /// <summary>Backs the "Open MTP file" menu command — gated on <see cref="PluginViewBase.IsActive"/>
+    /// <summary>Backs the "Open MTP file" menu command — gated on the base class's <c>IsActive</c>
     /// (via <see cref="ActivateCommandExecute"/>/<see cref="TerminateCommandExecute"/>) the same way
     /// MtpVerificationPlugin gates its own menu commands on its controller's <c>IsActive</c>.</summary>
     private readonly Aml.Editor.Plugin.MtpControl.Commands.RelayCommand _openMtpFileCommand;
@@ -98,6 +98,10 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     /// hand it new <see cref="PluginCommand"/> instances with no <c>CanExecute</c> subscribers.</summary>
     private readonly List<PluginCommand> _toolBarCommands;
 
+    /// <summary>
+    /// Builds the panel's whole object graph. This is the composition root — the only place the
+    /// concrete OPC UA connection, Windows credential store and JSON settings store are named.
+    /// </summary>
     public PluginView()
     {
         InitializeComponent();
@@ -166,7 +170,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         ApplyTheme();
     }
 
-    /// <summary>Base sets <see cref="PluginViewBase.IsActive"/> to <c>true</c>; the menu commands'
+    /// <summary>Base sets its own <c>IsActive</c> to <c>true</c>; the menu commands'
     /// <c>CanExecute</c> reads that flag, so they need telling it changed.</summary>
     protected override void ActivateCommandExecute(object parameter)
     {
@@ -224,14 +228,22 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         }
     }
 
+    /// <summary>The toolbar buttons the host renders for this plugin.</summary>
     public List<PluginCommand> ToolBarCommands => _toolBarCommands;
 
+    /// <summary>True: the user may close the panel at any time.</summary>
     public override bool CanClose => true;
 
+    /// <summary>The package identity the AML Editor's Plugin Manager lists this under.</summary>
     public override string PackageName => "Aml.Editor.Plugin.MtpControl";
 
+    /// <summary>Where the panel docks when first shown.</summary>
     public override DockPositionEnum InitialDockPosition => DockPositionEnum.DockRight;
 
+    /// <summary>
+    /// The host's command channel, assigned by the editor after construction — hence the
+    /// null-forgiving initialiser. Used to ask the editor to open a document.
+    /// </summary>
     public CommandExecution EditorCommand { get; set; } = null!;
 
     /// <summary>
@@ -273,6 +285,8 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         _settingsStore.Save(settings);
     }
 
+    /// <summary>Follows the editor to a newly opened or switched-to document.</summary>
+    /// <param name="amlFilePath">The path the host reports as newly active.</param>
     public override void ChangeAMLFilePath(string amlFilePath)
     {
         MtpSource source;
@@ -310,8 +324,13 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         _viewModel.OnDocumentPathChanged(amlFilePath, source, liveDocument);
     }
 
+    /// <summary>Not used — the panel drives selection into the editor, not the other way round.</summary>
+    /// <param name="selectedObject">The host's newly selected object; ignored.</param>
     public override void ChangeSelectedObject(CAEXBasicObject selectedObject) { }
 
+    /// <summary>Not used — this plugin is driven by its own commands, not by host publications.</summary>
+    /// <param name="amlFilePath">The host's published file path; ignored.</param>
+    /// <param name="selectedObject">The host's published object; ignored.</param>
     public override void PublishAutomationMLFileAndObject(string amlFilePath, CAEXBasicObject selectedObject) =>
         ChangeAMLFilePath(amlFilePath);
 
@@ -321,8 +340,14 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     public event EventHandler<CAEXDocument>? IsDocumentLoaded;
 #pragma warning restore CS0067
 
+    /// <summary>
+    /// Captures the editor's live document instance, which is what makes selecting a service in
+    /// the editor's AML tree possible. Consumed by the matching <see cref="ChangeAMLFilePath"/>.
+    /// </summary>
+    /// <param name="document">The document the editor has just loaded.</param>
     public void DocumentLoaded(CAEXDocument document) => _pendingLiveDocument = document;
 
+    /// <summary>Fires when the editor's active document closes.</summary>
     public void DocumentUnLoaded()
     {
         // The real AML Editor fires this as a side effect of its own document-swap machinery
@@ -387,6 +412,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         }
     }
 
+    /// <summary>Fires when the editor itself is closing, so the session and temp files are released.</summary>
     public void ApplicationClose()
     {
         DiscardExtractedAml();
@@ -624,6 +650,8 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         new AboutWindow { Owner = main is { IsLoaded: true } ? main : null }.ShowDialog();
     }
 
+    /// <summary>Repaints the panel and its windows when the host's theme changes.</summary>
+    /// <param name="theme">The host's new theme. The panel re-reads it itself.</param>
     public void OnThemeChanged(ApplicationTheme theme) => ApplyTheme();
 
     /// <summary>Re-resolves both the host's MahApps theme and this panel's semantic brushes.

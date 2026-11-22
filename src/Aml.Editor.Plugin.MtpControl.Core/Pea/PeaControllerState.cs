@@ -13,7 +13,10 @@ public enum PeaControllerState
     /// <summary>A document is loaded and extracted, not connected.</summary>
     Extracted,
 
+    /// <summary>A connect attempt is in flight.</summary>
     Connecting,
+
+    /// <summary>Connected to the PEA, with live data flowing.</summary>
     Connected,
 
     /// <summary>The most recent connect attempt failed. Still has a loaded document — Connect can be retried.</summary>

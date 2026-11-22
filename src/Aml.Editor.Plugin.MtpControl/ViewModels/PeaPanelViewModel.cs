@@ -87,6 +87,8 @@ public sealed class PeaPanelViewModel : ViewModelBase
     /// first <see cref="Refresh"/>, which never reads as "was Connected."</summary>
     private PeaControllerState? _previousConnectionState;
 
+    /// <summary>Creates the panel's view model.</summary>
+    /// <param name="dispatcher">The UI dispatcher every SDK-thread callback is marshalled onto.</param>
     /// <param name="resolveBrush">Looks a resource key up in the owning view's scope. Optional
     /// only so the type stays constructible in isolation; the panel always supplies it.</param>
     public PeaPanelViewModel(Dispatcher dispatcher, Func<string, Brush?>? resolveBrush = null)
@@ -110,10 +112,13 @@ public sealed class PeaPanelViewModel : ViewModelBase
         Refresh();
     }
 
+    /// <summary>The OPC UA endpoints the loaded MTP declares.</summary>
     public ObservableCollection<EndpointCandidate> AvailableEndpoints { get; } = [];
 
+    /// <summary>One row per service in the loaded MTP.</summary>
     public ObservableCollection<ServiceRowViewModel> Services { get; } = [];
 
+    /// <summary>Which endpoint Connect will use. Auto-selected when the MTP declares only one.</summary>
     public EndpointCandidate? SelectedEndpoint
     {
         get => _selectedEndpoint;
@@ -142,6 +147,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
         }
     }
 
+    /// <summary>The open detail pane, or null when no row is expanded.</summary>
     public ServiceDetailViewModel? ExpandedDetail
     {
         get => _expandedDetail;
@@ -152,7 +158,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
     public event EventHandler<string>? ExpandRequested;
 
     /// <summary>Raised when a row asks for its service to be shown in the editor's tree; the
-    /// payload is the row's RefId. <see cref="PluginView"/> owns the contract's
+    /// payload is the row's RefId. <see cref="Views.PluginView"/> owns the contract's
     /// <c>ISupportsSelection</c> event — the panel deliberately knows nothing about it.</summary>
     public event EventHandler<string>? SelectInTreeRequested;
 
@@ -178,6 +184,9 @@ public sealed class PeaPanelViewModel : ViewModelBase
     /// its own setting, so the Settings checkbox takes effect the moment Save is pressed.</summary>
     public bool SelectInTreeOnDoubleClick => _settingsStore.Load().SelectInTreeOnDoubleClick;
 
+    /// <summary>Finds the CAEX element a service was extracted from.</summary>
+    /// <param name="refId">The service's reference id.</param>
+    /// <returns>The element, or null when the document no longer contains it.</returns>
     public InternalElementType? TryGetServiceElement(string refId) =>
         _controller.TryGetServiceElement(refId);
 
@@ -212,12 +221,14 @@ public sealed class PeaPanelViewModel : ViewModelBase
         if (opening) ExpandRequested?.Invoke(this, row.RefId);
     }
 
+    /// <summary>The connection status line shown in the panel header.</summary>
     public string StatusText
     {
         get => _statusText;
         private set => SetField(ref _statusText, value);
     }
 
+    /// <summary>The error currently on show, or null when there is none.</summary>
     public string? ErrorText
     {
         get => _errorText;
@@ -227,7 +238,9 @@ public sealed class PeaPanelViewModel : ViewModelBase
     /// <summary>Session-scoped Connect parameters (design spec §1.1) — edited only via the Settings
     /// window's Connection tab; <see cref="ConnectAsync"/> uses these instead of hardcoded values.</summary>
     public string SessionName { get => _sessionName; set => SetField(ref _sessionName, value); }
+    /// <summary>The application name presented to the server.</summary>
     public string ApplicationName { get => _applicationName; set => SetField(ref _applicationName, value); }
+    /// <summary>How long the server should keep the session alive without contact.</summary>
     public int SessionTimeoutSeconds { get => _sessionTimeoutSeconds; set => SetField(ref _sessionTimeoutSeconds, value); }
 
     /// <summary>Session-scoped override of the MTP's declared endpoint URL, edited via the Settings
@@ -255,6 +268,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
     public bool ShowConnectionButton =>
         !(_controller.State == PeaControllerState.Extracted && _controller.EndpointCandidates.Count == 0);
 
+    /// <summary>The connection button's caption for the current state.</summary>
     public string ConnectionButtonText => _controller.State switch
     {
         PeaControllerState.Connected => "Disconnect",
@@ -279,6 +293,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
     public string EndpointUrlText =>
         _controller.ConnectedEndpointUrl ?? CurrentEndpoint?.Url ?? "—";
 
+    /// <summary>Whether the panel is armed for control, so commands are permitted.</summary>
     public bool IsArmed => _controller.Armed == ArmedState.Control;
 
     /// <summary>Connected but not armed — the Monitor half of the mode bar. Deliberately false
@@ -286,6 +301,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
     public bool IsMonitoring =>
         _controller.State == PeaControllerState.Connected && _controller.Armed != ArmedState.Control;
 
+    /// <summary>How many services were found, worded for the header.</summary>
     public string ServiceCountText => Services.Count switch
     {
         0 => "No services",
@@ -311,8 +327,10 @@ public sealed class PeaPanelViewModel : ViewModelBase
         ErrorText is { } message &&
         message.Contains("certificate", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Whether the last connect attempt failed. Connect can be retried.</summary>
     public bool IsFaulted => _controller.State == PeaControllerState.Faulted;
 
+    /// <summary>What to show when there are no service rows yet.</summary>
     public string EmptyStateText => _controller.State switch
     {
         PeaControllerState.Idle => "Open an MTP or AMLX file to see its services.",
@@ -325,6 +343,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
         _ => string.Empty,
     };
 
+    /// <summary>The controller behind this panel, for the view's own command wiring.</summary>
     public PeaController Controller => _controller;
 
     /// <summary>The MTP's actual declared endpoint, with no session override applied — the correct
@@ -335,6 +354,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
     public EndpointCandidate? DeclaredEndpoint =>
         _controller.EndpointCandidates.Count == 1 ? _controller.EndpointCandidates[0] : SelectedEndpoint;
 
+    /// <summary>The endpoint in effect, which may be a session override of what the MTP declares.</summary>
     public EndpointCandidate? CurrentEndpoint
     {
         get
@@ -345,8 +365,10 @@ public sealed class PeaPanelViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Arms the panel for control. Enabled only while connected.</summary>
     public RelayCommand ArmCommand { get; private set; } = null!;
 
+    /// <summary>Returns the panel to read-only monitoring.</summary>
     public RelayCommand DisarmCommand { get; private set; } = null!;
 
     private bool CanConnect =>
@@ -385,7 +407,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
         await ConnectAsync();
     }
 
-    /// <summary>Called from <see cref="PluginView.ChangeAMLFilePath"/>. Fire-and-forget by design
+    /// <summary>Called from <see cref="Views.PluginView.ChangeAMLFilePath"/>. Fire-and-forget by design
     /// — the editor's own call must not block (mirrors MtpVerification's ActivateSafeAsync).
     /// <paramref name="liveDocument"/> is the editor's own <see cref="CAEXDocument"/> instance when
     /// the host provided one via <c>DocumentLoaded</c> — using it instead of re-parsing from disk is
@@ -395,7 +417,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
     public void OnDocumentPathChanged(string amlFilePath, MtpSource source, CAEXDocument? liveDocument) =>
         _ = OnDocumentPathChangedSafeAsync(amlFilePath, source, liveDocument);
 
-    /// <summary>Called from <see cref="PluginView.DocumentUnLoaded"/>.</summary>
+    /// <summary>Called from <see cref="Views.PluginView.DocumentUnLoaded"/>.</summary>
     public void OnDocumentClosed() => _ = OnDocumentClosedSafeAsync();
 
     private async Task OnDocumentPathChangedSafeAsync(string amlFilePath, MtpSource source, CAEXDocument? liveDocument)
@@ -535,7 +557,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
     public void OnThemeChanged() => ExpandedDetail?.Machine.RefreshBrushes();
 
     /// <summary>The URL actually driving the live connection — not re-derived from
-    /// <see cref="EndpointCandidates"/>/<see cref="SelectedEndpoint"/>, since those never reflect
+    /// <see cref="PeaController.EndpointCandidates"/>/<see cref="SelectedEndpoint"/>, since those never reflect
     /// <see cref="EndpointUrlOverride"/> and would silently show the MTP's declared value instead of
     /// whatever endpoint Connect actually used.</summary>
     private string CurrentEndpointUrl() => _controller.ConnectedEndpointUrl ?? string.Empty;

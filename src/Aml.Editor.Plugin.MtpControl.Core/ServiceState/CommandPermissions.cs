@@ -7,6 +7,9 @@ namespace Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 /// </summary>
 public readonly record struct CommandPermissions(uint Mask)
 {
+    /// <summary>Wraps a raw <c>CommandEn</c> reading.</summary>
+    /// <param name="raw">The mask as read from the PEA.</param>
+    /// <returns>The permission mask.</returns>
     public static CommandPermissions From(uint raw) => new(raw);
 
     /// <summary>Never permits <see cref="ServiceCommand.None"/>.</summary>

@@ -8,7 +8,7 @@ namespace Aml.Editor.Plugin.MtpControl.Views;
 /// The advisory shown when a loaded document is a valid MTP this plugin did not extract, and so
 /// cannot repack. A plain <c>MessageBox</c> cannot carry the "don't show again" checkbox — the
 /// Win32 dialog it wraps has no slot for one — so this follows
-/// <see cref="Trust.CertificateTrustPromptWindow"/>'s pattern instead: a themed
+/// <see cref="CertificateTrustPromptWindow"/>'s pattern instead: a themed
 /// <see cref="MetroWindow"/> whose result is read off a property after <see cref="Window.ShowDialog"/>
 /// returns.
 /// </summary>
@@ -22,6 +22,7 @@ public partial class NonContainerNoticeWindow : MetroWindow
     /// </summary>
     public bool DoNotShowAgain => DoNotShowAgainCheckBox.IsChecked == true;
 
+    /// <summary>Creates the notice shown when a loaded MTP cannot be repacked by this plugin.</summary>
     public NonContainerNoticeWindow()
     {
         InitializeComponent();

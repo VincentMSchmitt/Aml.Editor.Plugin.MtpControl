@@ -9,5 +9,9 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Connection;
 /// </summary>
 public interface ICertificateTrustDecider
 {
+    /// <summary>Decides what to do about a server certificate that is not already trusted.</summary>
+    /// <param name="certificate">The facts to present to the user.</param>
+    /// <param name="ct">Cancels the decision; a cancelled decision must fail closed.</param>
+    /// <returns>Reject, accept for this session, or trust permanently.</returns>
     Task<CertificateTrustDecision> DecideAsync(CertificateInfo certificate, CancellationToken ct);
 }

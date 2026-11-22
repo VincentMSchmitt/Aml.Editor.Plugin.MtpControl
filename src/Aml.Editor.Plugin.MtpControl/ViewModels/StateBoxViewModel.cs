@@ -32,6 +32,12 @@ public sealed class StateBoxViewModel : ViewModelBase
 
     private StateBox _box;
 
+    /// <summary>Creates the box for one state of the machine.</summary>
+    /// <param name="state">The state this box represents.</param>
+    /// <param name="execute">Issues a command when a clickable box is clicked.</param>
+    /// <param name="onError">Receives any exception issuing a command throws.</param>
+    /// <param name="resolveBrush">Resolves a theme brush by key, so the box follows the host's theme.</param>
+    /// <param name="describeDisabledReason">Explains why the box is not clickable, for its tooltip.</param>
     public StateBoxViewModel(ServiceStateValue state,
                              Func<ServiceCommand, Task> execute,
                              Action<Exception> onError,
@@ -55,13 +61,20 @@ public sealed class StateBoxViewModel : ViewModelBase
             () => _execute(_box.Command), () => _box.IsClickable, _onError);
     }
 
+    /// <summary>The state this box represents.</summary>
     public ServiceStateValue State { get; }
+    /// <summary>The box's horizontal position on the diagram canvas.</summary>
     public double X { get; }
+    /// <summary>The box's vertical position on the diagram canvas.</summary>
     public double Y { get; }
+    /// <summary>Whether this state is one the PEA leaves on its own, with no operator involvement.</summary>
     public bool IsTransient { get; }
+    /// <summary>Issues this box's command. Disabled unless the box is clickable.</summary>
     public AsyncRelayCommand Invoke { get; }
 
+    /// <summary>The box's caption: a state name, or the command word that leads here.</summary>
     public string Label => _box.Label;
+    /// <summary>Whether this box is a command the operator can click.</summary>
     public bool IsClickable => _box.IsClickable;
 
     /// <summary>The non-transient state an enabled command settles into (spec §4.5). The view
@@ -69,6 +82,7 @@ public sealed class StateBoxViewModel : ViewModelBase
     /// true on an unreachable-state-name box, and only while the command surface is live.</summary>
     public bool IsRestingDestination => _box.IsRestingDestination;
 
+    /// <summary>The box's tooltip: what it does, or why it cannot be clicked.</summary>
     public string? ToolTip => _box.Kind switch
     {
         StateBoxKind.CommandRefused =>
@@ -78,6 +92,7 @@ public sealed class StateBoxViewModel : ViewModelBase
         _ => null,
     };
 
+    /// <summary>The box's fill brush, resolved from the host's theme.</summary>
     public Brush Fill => Resource(_box.Kind switch
     {
         StateBoxKind.Active => CategoryBackgroundKey(ActiveCategory),
@@ -89,6 +104,7 @@ public sealed class StateBoxViewModel : ViewModelBase
         _ => "MahApps.Brushes.ThemeBackground",
     });
 
+    /// <summary>The box's border brush, resolved from the host's theme.</summary>
     public Brush Stroke => Resource(_box.Kind switch
     {
         StateBoxKind.Active => CategoryBrushKey(ActiveCategory),
@@ -105,6 +121,7 @@ public sealed class StateBoxViewModel : ViewModelBase
         _ => Theming.StatusBrushes.OutlineSubtle,
     });
 
+    /// <summary>The box's border thickness; the active state is drawn thicker.</summary>
     public double StrokeThickness => _box.Kind switch
     {
         StateBoxKind.Active => 1.8,
@@ -113,6 +130,7 @@ public sealed class StateBoxViewModel : ViewModelBase
         _ => 0.9,
     };
 
+    /// <summary>The caption's brush, resolved from the host's theme.</summary>
     public Brush TextBrush => Resource(_box.Kind switch
     {
         StateBoxKind.Active => CategoryForegroundKey(ActiveCategory),
@@ -170,6 +188,8 @@ public sealed class StateBoxViewModel : ViewModelBase
         _ => Theming.StatusBrushes.StateNeutralForeground,
     };
 
+    /// <summary>Updates the box in place from a freshly projected one.</summary>
+    /// <param name="box">The projection to adopt.</param>
     public void Update(StateBox box)
     {
         _box = box;

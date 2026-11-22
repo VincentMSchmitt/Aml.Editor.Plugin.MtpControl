@@ -16,6 +16,11 @@ public sealed class ServiceRowViewModel : ViewModelBase
     private bool _isExpanded;
     private readonly Func<ServiceRowViewModel, string?> _selectInTreeUnavailableReason;
 
+    /// <summary>Creates a row over one service's model and its first snapshot.</summary>
+    /// <param name="service">The service's static model.</param>
+    /// <param name="snapshot">Its current live readings.</param>
+    /// <param name="selectInTree">Shows this service in the editor's AML tree.</param>
+    /// <param name="selectInTreeUnavailableReason">Explains why that is unavailable, for a tooltip.</param>
     public ServiceRowViewModel(
         ServiceModel service,
         ServiceSnapshot snapshot,
@@ -45,14 +50,22 @@ public sealed class ServiceRowViewModel : ViewModelBase
     /// which is why it is a sentence rather than a code.</summary>
     public string? SelectInTreeUnavailableReason => _selectInTreeUnavailableReason(this);
 
+    /// <summary>The service's reference id, unique within the MTP.</summary>
     public string RefId { get; }
+    /// <summary>The service's name as shown on the row.</summary>
     public string DisplayName { get; }
 
+    /// <summary>The state's display name, suffixed "(stale)" when data has stopped.</summary>
     public string StateText => _view.StateText;
+    /// <summary>The coarse grouping that drives the status dot's colour.</summary>
     public StateCategory Category => _view.Category;
+    /// <summary>Whether the row should be dimmed because its data is no longer live.</summary>
     public bool IsStale => _view.IsStale;
+    /// <summary>The operation-mode badge's caption.</summary>
     public string OperationBadge => _view.Operation.Label;
+    /// <summary>Whether the operation badge uses the accent palette.</summary>
     public bool OperationBadgeAccented => _view.Operation.IsAccented;
+    /// <summary>The source-mode badge's caption.</summary>
     public string SourceBadge => _view.Source.Label;
     /// <summary>The settled half of the procedure reading. Rendered next to
     /// <see cref="RequestedProcedureText"/>, which carries the arrow and the pending palette
@@ -62,12 +75,16 @@ public sealed class ServiceRowViewModel : ViewModelBase
     /// <summary>Empty unless a change is pending, in which case it reads <c>→ Name</c>.</summary>
     public string RequestedProcedureText => _view.RequestedProcedureText;
 
+    /// <summary>Whether this row's detail pane is open.</summary>
     public bool IsExpanded
     {
         get => _isExpanded;
         set => SetField(ref _isExpanded, value);
     }
 
+    /// <summary>Re-projects the row against a newer reading.</summary>
+    /// <param name="service">The service's static model.</param>
+    /// <param name="snapshot">Its latest live readings.</param>
     public void UpdateSnapshot(ServiceModel service, ServiceSnapshot snapshot)
     {
         _view = ServiceRowProjection.Project(service, snapshot);

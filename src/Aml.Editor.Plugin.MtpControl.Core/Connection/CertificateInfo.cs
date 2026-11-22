@@ -7,6 +7,7 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Connection;
 public sealed record CertificateInfo(
     string Subject, string Issuer, string Thumbprint, DateTime NotBefore, DateTime NotAfter)
 {
+    /// <summary>Whether the certificate is inside its validity window right now.</summary>
     public bool IsCurrentlyValid =>
         DateTime.Now >= NotBefore && DateTime.Now <= NotAfter;
 }

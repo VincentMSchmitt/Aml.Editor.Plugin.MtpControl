@@ -5,9 +5,14 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Connection;
 /// is a configuration problem, and a patient backoff must never throttle recovery from a transient
 /// runtime drop (parent §4.4).
 /// </summary>
+/// <param name="Attempts">How many connect attempts to make in total, including the first.</param>
+/// <param name="InitialDelay">The wait before the second attempt; doubles thereafter.</param>
+/// <param name="MaxDelay">The ceiling the doubling is capped at.</param>
+/// <param name="AttemptTimeout">How long any single attempt may take before it is abandoned.</param>
 public sealed record RetryOptions(
     int Attempts, TimeSpan InitialDelay, TimeSpan MaxDelay, TimeSpan AttemptTimeout)
 {
+    /// <summary>Three attempts, 2s doubling to a 10s cap, each attempt timing out after 15s.</summary>
     public static RetryOptions Default { get; } = new(
         Attempts: 3,
         InitialDelay: TimeSpan.FromSeconds(2),
@@ -18,6 +23,7 @@ public sealed record RetryOptions(
     /// The waits between attempts — one fewer than <see cref="Attempts"/>, doubling and capped at
     /// <see cref="MaxDelay"/>. Exposed so the schedule is testable without waiting (spec §8.1).
     /// </summary>
+    /// <returns>The waits, in order, between successive attempts.</returns>
     public IEnumerable<TimeSpan> Delays()
     {
         var delay = InitialDelay;

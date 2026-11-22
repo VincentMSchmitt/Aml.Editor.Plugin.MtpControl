@@ -4,8 +4,13 @@ using Aml.Engine.CAEX;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Containers;
 
+/// <summary>
+/// Rebuilds a container by building a new one, verifying it, then atomically replacing the
+/// original — never editing in place, so a failure part-way leaves the original intact.
+/// </summary>
 public sealed class ContainerRepacker : IContainerRepacker
 {
+    /// <inheritdoc />
     public Task<RepackResult> RepackAsync(
         string containerPath, string savedManifestPath, string? expectedEndpointUrl, CancellationToken ct)
     {

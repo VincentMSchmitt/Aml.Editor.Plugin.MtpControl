@@ -14,8 +14,11 @@ public sealed class JsonSettingsStore<TSettings> : IPluginSettingsStore<TSetting
 
     private readonly string _filePath;
 
+    /// <summary>Creates a store over a settings file.</summary>
+    /// <param name="filePath">Where to keep the file; tests pass a temp path.</param>
     public JsonSettingsStore(string filePath) => _filePath = filePath;
 
+    /// <inheritdoc />
     public TSettings Load()
     {
         try
@@ -30,6 +33,7 @@ public sealed class JsonSettingsStore<TSettings> : IPluginSettingsStore<TSetting
         }
     }
 
+    /// <inheritdoc />
     public void Save(TSettings settings)
     {
         var directory = Path.GetDirectoryName(_filePath);

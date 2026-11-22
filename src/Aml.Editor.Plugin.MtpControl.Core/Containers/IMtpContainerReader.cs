@@ -1,18 +1,30 @@
 namespace Aml.Editor.Plugin.MtpControl.Core.Containers;
 
+/// <summary>Reads an MTP/AMLX container's metadata and unpacks the AML document inside it.</summary>
 public interface IMtpContainerReader
 {
+    /// <summary>Reads the container's summary metadata without unpacking it.</summary>
+    /// <param name="containerPath">Full path to the container, or to a bare <c>.aml</c> file.</param>
+    /// <returns>The metadata gathered from the document.</returns>
+    /// <exception cref="ContainerFormatException">The file could not be read as a container.</exception>
     MtpContext Read(string containerPath);
 
     /// <summary>Copies the container's manifest AML entry to a temp file and returns its path.</summary>
+    /// <param name="containerPath">Full path to the container to unpack.</param>
+    /// <returns>Path of the extracted <c>.aml</c> file in this session's temp workspace.</returns>
+    /// <exception cref="ContainerFormatException">The container holds no readable AML entry.</exception>
     string ExtractEmbeddedAml(string containerPath);
 
     /// <summary>True when <paramref name="path"/> is a bare .aml file rather than an MTP/AMLX zip container.</summary>
+    /// <param name="path">The file to classify.</param>
+    /// <returns>True for a bare AML document, false for a ZIP-based container.</returns>
     bool IsBareAmlFile(string path);
 
     /// <summary>True when <paramref name="path"/> is an MTP container this plugin extracts and can
     /// repack. Deliberately not "is a zip": .amlx is also a zip, but the AML Editor opens and saves
     /// it natively, so interposing on it would replace a working round-trip with a temp copy the
     /// editor cannot write back.</summary>
+    /// <param name="path">The file to classify.</param>
+    /// <returns>True only for a container this plugin should interpose on.</returns>
     bool IsMtpContainer(string path);
 }

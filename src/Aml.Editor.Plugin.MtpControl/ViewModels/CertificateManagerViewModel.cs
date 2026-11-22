@@ -12,6 +12,8 @@ public sealed class CertificateManagerViewModel : ViewModelBase
     private readonly CertificateTrustStore _store;
     private string? _errorText;
 
+    /// <summary>Creates the tab over the certificate stores it manages.</summary>
+    /// <param name="store">The trust store to read and modify.</param>
     public CertificateManagerViewModel(CertificateTrustStore store)
     {
         _store = store;
@@ -19,8 +21,10 @@ public sealed class CertificateManagerViewModel : ViewModelBase
         _ = RefreshAsync();
     }
 
+    /// <summary>The trusted-peer certificates.</summary>
     public ObservableCollection<CertificateRowViewModel> Trusted { get; } = [];
 
+    /// <summary>The rejected certificates, each of which can be promoted to trusted.</summary>
     public ObservableCollection<CertificateRowViewModel> Rejected { get; } = [];
 
     /// <summary>Lets an operator re-load the lists while the window is left open non-modally
@@ -28,6 +32,7 @@ public sealed class CertificateManagerViewModel : ViewModelBase
     /// connection from the panel, without closing and reopening this window.</summary>
     public AsyncRelayCommand RefreshCommand { get; }
 
+    /// <summary>The error currently on show, or null when there is none.</summary>
     public string? ErrorText
     {
         get => _errorText;

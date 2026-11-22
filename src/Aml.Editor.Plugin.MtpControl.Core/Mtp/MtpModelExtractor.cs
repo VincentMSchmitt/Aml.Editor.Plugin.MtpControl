@@ -31,6 +31,12 @@ public static class MtpModelExtractor
     private const string GuidNodeIdType = "MTPCommunicationATLib/OPCUAGuidNodeIDType";
     private const string OpaqueNodeIdType = "MTPCommunicationATLib/OPCUAOpaqueNodeIDType";
 
+    /// <summary>Extracts the PEA model — services, procedures, nodes and endpoints — from a document.</summary>
+    /// <param name="document">The MTP document to read.</param>
+    /// <returns>
+    /// The model, or a failure describing why nothing usable could be read. Per-service problems
+    /// degrade that service and land in the model's warnings rather than failing the whole extract.
+    /// </returns>
     public static ExtractionResult<PeaModel> Extract(CAEXDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);

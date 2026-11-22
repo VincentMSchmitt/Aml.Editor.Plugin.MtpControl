@@ -52,6 +52,7 @@ public sealed class WindowsCredentialManagerStore : ICredentialStore
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern void CredFree(IntPtr buffer);
 
+    /// <inheritdoc />
     public StoredCredential? Get()
     {
         if (!CredReadW(_targetName, CRED_TYPE_GENERIC, 0, out var credentialPtr))
@@ -78,6 +79,7 @@ public sealed class WindowsCredentialManagerStore : ICredentialStore
         }
     }
 
+    /// <inheritdoc />
     public void Set(StoredCredential credential)
     {
         var passwordBytes = Encoding.Unicode.GetBytes(credential.Password);
@@ -114,6 +116,7 @@ public sealed class WindowsCredentialManagerStore : ICredentialStore
         }
     }
 
+    /// <inheritdoc />
     public void Clear()
     {
         if (!CredDeleteW(_targetName, CRED_TYPE_GENERIC, 0))

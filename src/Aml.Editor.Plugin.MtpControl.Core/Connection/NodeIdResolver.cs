@@ -13,6 +13,10 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Connection;
 /// </summary>
 public static class NodeIdResolver
 {
+    /// <summary>Binds one declared node against the server's live namespace table.</summary>
+    /// <param name="node">The node reference extracted from the MTP.</param>
+    /// <param name="table">The server's namespace table, read at connect time.</param>
+    /// <returns>The binding, including how it was reached and whether it succeeded at all.</returns>
     public static NodeResolution Resolve(NodeRef node, NamespaceTable table)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -89,6 +93,10 @@ public static class NodeIdResolver
         }
     }
 
+    /// <summary>Binds every node in the model, so degradation is visible at connect time.</summary>
+    /// <param name="model">The extracted PEA whose nodes are to be bound.</param>
+    /// <param name="table">The server's namespace table, read at connect time.</param>
+    /// <returns>Every node's binding, keyed by service and variable name.</returns>
     public static NodeResolutionReport ResolveAll(PeaModel model, NamespaceTable table)
     {
         ArgumentNullException.ThrowIfNull(model);

@@ -8,6 +8,12 @@ namespace Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 public readonly record struct ServiceStateInfo(
     ServiceStateValue Value, StateCategory Category, string DisplayName)
 {
+    /// <summary>Decodes a raw <c>StateCur</c> reading.</summary>
+    /// <param name="raw">The value read from the PEA.</param>
+    /// <returns>
+    /// The decoded state. An undefined bit pattern yields <see cref="StateCategory.Unknown"/> and a
+    /// display name that shows the raw hex, rather than a confident but wrong state.
+    /// </returns>
     public static ServiceStateInfo From(uint raw)
     {
         var value = (ServiceStateValue)raw;
@@ -20,6 +26,9 @@ public readonly record struct ServiceStateInfo(
         return new ServiceStateInfo(value, category, displayName);
     }
 
+    /// <summary>Groups a state into the category that drives its status colour.</summary>
+    /// <param name="value">The decoded state.</param>
+    /// <returns>Its category; <see cref="StateCategory.Unknown"/> for anything undefined.</returns>
     public static StateCategory CategoryOf(ServiceStateValue value) => value switch
     {
         ServiceStateValue.Idle

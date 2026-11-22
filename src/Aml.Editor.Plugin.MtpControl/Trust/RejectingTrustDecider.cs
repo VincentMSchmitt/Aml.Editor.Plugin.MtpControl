@@ -9,6 +9,7 @@ namespace Aml.Editor.Plugin.MtpControl.Trust;
 /// </summary>
 public sealed class RejectingTrustDecider : ICertificateTrustDecider
 {
+    /// <inheritdoc />
     public Task<CertificateTrustDecision> DecideAsync(CertificateInfo certificate, CancellationToken ct) =>
         Task.FromResult(CertificateTrustDecision.Reject);
 }

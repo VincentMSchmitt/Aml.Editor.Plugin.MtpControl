@@ -16,6 +16,10 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Mtp;
 /// </summary>
 public static class ServiceElementLocator
 {
+    /// <summary>Finds the CAEX element a service was extracted from.</summary>
+    /// <param name="document">The document to search.</param>
+    /// <param name="elementId">The element's id, as recorded on the service model.</param>
+    /// <returns>The element, or null when the document no longer contains it.</returns>
     public static InternalElementType? Find(CAEXDocument document, string elementId)
     {
         ArgumentNullException.ThrowIfNull(document);

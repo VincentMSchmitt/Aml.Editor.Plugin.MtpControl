@@ -1,5 +1,6 @@
 namespace Aml.Editor.Plugin.MtpControl.Core.Connection;
 
+/// <summary>What the user (or a headless decider) decided about a server certificate.</summary>
 public enum CertificateTrustDecision
 {
     /// <summary>Fail the connection; the certificate lands in the rejected store.</summary>

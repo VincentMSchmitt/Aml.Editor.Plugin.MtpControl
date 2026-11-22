@@ -8,6 +8,9 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Pea;
 /// </summary>
 public enum ArmedState
 {
+    /// <summary>Read-only. The default, and where every disconnect and document change returns to.</summary>
     Monitor,
+
+    /// <summary>Armed for control: commands and mode writes are permitted.</summary>
     Control
 }

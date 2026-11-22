@@ -6,14 +6,18 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Containers;
 /// <summary>
 /// Reads MTP/AMLX containers (zip archives holding a manifest AML document) and bare .aml files.
 /// </summary>
+/// <summary>Reads MTP containers: their metadata, and the AML document packed inside them.</summary>
 public sealed class MtpContainerReader : IMtpContainerReader
 {
+    /// <inheritdoc />
     public bool IsBareAmlFile(string path) =>
         string.Equals(Path.GetExtension(path), ".aml", StringComparison.OrdinalIgnoreCase);
 
+    /// <inheritdoc />
     public bool IsMtpContainer(string path) =>
         string.Equals(Path.GetExtension(path), ".mtp", StringComparison.OrdinalIgnoreCase);
 
+    /// <inheritdoc />
     public MtpContext Read(string containerPath)
     {
         if (IsBareAmlFile(containerPath))
@@ -46,6 +50,7 @@ public sealed class MtpContainerReader : IMtpContainerReader
         }
     }
 
+    /// <inheritdoc />
     public string ExtractEmbeddedAml(string containerPath)
     {
         using var zip = OpenZip(containerPath);

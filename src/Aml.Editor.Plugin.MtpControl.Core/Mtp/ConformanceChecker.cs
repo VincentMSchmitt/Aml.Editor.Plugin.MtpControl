@@ -23,6 +23,9 @@ public static class ConformanceChecker
     private const string OpcUaItemClass = "MTPCommunicationICLib/DataItem/OPCUAItem";
     private const string IdLinkAttributeType = "IDLinkAttributeType";
 
+    /// <summary>Checks a document against the MTP structure this plugin relies on.</summary>
+    /// <param name="document">The document to inspect.</param>
+    /// <returns>One message per deviation found; empty when the document is conformant.</returns>
     public static IReadOnlyList<string> Check(CAEXDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);

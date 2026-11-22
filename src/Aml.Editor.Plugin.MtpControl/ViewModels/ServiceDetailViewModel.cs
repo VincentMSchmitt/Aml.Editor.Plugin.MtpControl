@@ -36,6 +36,13 @@ public sealed class ServiceDetailViewModel : ViewModelBase
     private ProcedureOptionViewModel? _selectedProcedure;
     private bool _suppressProcedureWrite;
 
+    /// <summary>Creates the detail pane for one service.</summary>
+    /// <param name="service">The service's static model.</param>
+    /// <param name="snapshot">Its current live readings.</param>
+    /// <param name="controller">The controller every command and gate goes through.</param>
+    /// <param name="confirmDisruptive">Asks the user to confirm a Stop, Abort or Hold.</param>
+    /// <param name="onError">Receives any exception a command throws.</param>
+    /// <param name="resolveBrush">Resolves a theme brush by key, for the state machine diagram.</param>
     public ServiceDetailViewModel(ServiceModel service, ServiceSnapshot snapshot, PeaController controller,
         Func<ServiceCommand, string, string, bool> confirmDisruptive, Action<Exception> onError,
         Func<string, Brush?> resolveBrush)
@@ -56,8 +63,10 @@ public sealed class ServiceDetailViewModel : ViewModelBase
         UpdateSnapshot(snapshot);
     }
 
+    /// <summary>The service's reference id, unique within the MTP.</summary>
     public string RefId { get; }
 
+    /// <summary>The service's name as shown in the pane's header.</summary>
     public string DisplayName { get; }
 
     internal ServiceModel Service { get; }
@@ -69,6 +78,7 @@ public sealed class ServiceDetailViewModel : ViewModelBase
     /// <summary>Who holds write access to the operation mode. Drives the chip (§3.4).</summary>
     public ChannelAccess OperationChannel { get; private set; }
 
+    /// <summary>Who currently holds write access to the source mode.</summary>
     public ChannelAccess SourceChannel { get; private set; }
 
     /// <summary>
@@ -81,6 +91,7 @@ public sealed class ServiceDetailViewModel : ViewModelBase
     /// </summary>
     public bool IsOperationModeWritable { get; private set; }
 
+    /// <summary>Whether the source-mode toggles should be enabled.</summary>
     public bool IsSourceModeWritable { get; private set; }
 
     /// <summary>Tooltip for the unrecognised-channel chip only — <c>null</c> in every other case,
@@ -90,12 +101,16 @@ public sealed class ServiceDetailViewModel : ViewModelBase
     /// <c>Unknown (0x07)</c>.</summary>
     public string? OperationChannelUnknownTooltip { get; private set; }
 
+    /// <summary>Explains an unrecognised source-mode channel reading, or null when it decoded.</summary>
     public string? SourceChannelUnknownTooltip { get; private set; }
 
+    /// <summary>Every procedure this service declares.</summary>
     public ObservableCollection<ProcedureOptionViewModel> Procedures { get; } = [];
 
+    /// <summary>The Off/Oper/Auto toggles.</summary>
     public ObservableCollection<ModeOptionViewModel> OperationModeOptions { get; } = [];
 
+    /// <summary>The Internal/External toggles.</summary>
     public ObservableCollection<ModeOptionViewModel> SourceModeOptions { get; } = [];
 
     /// <summary>Two-way bound to the procedure dropdown. The setter issues the write, so
@@ -117,6 +132,7 @@ public sealed class ServiceDetailViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Whether a procedure change may be offered right now.</summary>
     public bool CanWriteProcedure => _controller.CanWriteProcedure(RefId);
 
     /// <summary>Whether the panel is armed for Control. Drives the procedure control's two skins
@@ -124,6 +140,7 @@ public sealed class ServiceDetailViewModel : ViewModelBase
     /// Monitor.</summary>
     public bool IsControlMode => _controller.Armed == ArmedState.Control;
 
+    /// <summary>Whether the panel is read-only.</summary>
     public bool IsMonitorMode => !IsControlMode;
 
     /// <summary>Drives the "Select a Procedure..." watermark: shown only under Control while the
@@ -136,6 +153,8 @@ public sealed class ServiceDetailViewModel : ViewModelBase
     /// reads as <c>Unset</c> rather than blank.</summary>
     public string CurrentProcedureDisplayText => SelectedProcedure?.Name ?? "Unset";
 
+    /// <summary>Re-projects the pane against a newer reading.</summary>
+    /// <param name="snapshot">The service's latest live readings.</param>
     public void UpdateSnapshot(ServiceSnapshot snapshot)
     {
         _snapshot = snapshot;

@@ -31,31 +31,66 @@ public sealed class PluginSettings
     public bool WarnWhenMtpNotOpenedAsContainer { get; set; } = true;
 
     // Security (spec §5, Security tab)
+
+    /// <summary>Whether messages are signed, signed and encrypted, or neither.</summary>
     public MessageSecurityMode SecurityMode { get; set; } = MessageSecurityMode.None;
+
+    /// <summary>The security policy URI to negotiate. Must agree with <see cref="SecurityMode"/>.</summary>
     public string SecurityPolicyUri { get; set; } = SecurityPolicies.None;
 
     // Identity (spec §5, Identity tab). Passwords are never stored here — see IdentityKind's doc comment.
+
+    /// <summary>Which kind of identity to present when connecting.</summary>
     public IdentityKind Identity { get; set; } = IdentityKind.Anonymous;
+
+    /// <summary>The user name for a <see cref="IdentityKind.UserName"/> identity. The password
+    /// lives in the Windows Credential Manager, never here.</summary>
     public string? IdentityUserName { get; set; }
+
+    /// <summary>Thumbprint of the Windows-store certificate to authenticate with. The fully
+    /// functional route for a <see cref="IdentityKind.Certificate"/> identity.</summary>
     public string? IdentityCertificateThumbprint { get; set; }
+
+    /// <summary>Path to a <c>.pfx</c> to authenticate with. Not yet usable end to end: there is no
+    /// password prompt wired into the connect flow, so this falls back to anonymous.</summary>
     public string? IdentityCertificatePfxPath { get; set; }
 
     // Subscriptions (spec §5, Subscriptions tab) — direct mirror of SubscriptionOptions
+
+    /// <summary>How often the server sends a batch of changes.</summary>
     public TimeSpan PublishingInterval { get; set; } = SubscriptionOptions.Default.PublishingInterval;
+
+    /// <summary>How often the server samples each monitored item.</summary>
     public TimeSpan SamplingInterval { get; set; } = SubscriptionOptions.Default.SamplingInterval;
+
+    /// <summary>How many samples the server queues per item between publishes.</summary>
     public uint QueueSize { get; set; } = SubscriptionOptions.Default.QueueSize;
+
+    /// <summary>On a full queue, drop the oldest sample rather than the newest.</summary>
     public bool DiscardOldest { get; set; } = SubscriptionOptions.Default.DiscardOldest;
+
+    /// <summary>Publish intervals with no data before the server sends a keep-alive.</summary>
     public uint KeepAliveCount { get; set; } = SubscriptionOptions.Default.KeepAliveCount;
+
+    /// <summary>Publish intervals with no contact before the server drops the subscription.</summary>
     public uint LifetimeCount { get; set; } = SubscriptionOptions.Default.LifetimeCount;
 
-    /// <summary>UI-grouped with "Retry & reconnect" per spec §5, but this is a SubscriptionOptions
+    /// <summary>UI-grouped with "Retry &amp; reconnect" per spec §5, but this is a SubscriptionOptions
     /// field, not a RetryOptions one — it drives SessionReconnectHandler timing, not the initial
     /// connect retry loop.</summary>
     public TimeSpan ReconnectPeriod { get; set; } = SubscriptionOptions.Default.ReconnectPeriod;
 
     // Retry & reconnect (spec §5, initial-connect half) — direct mirror of RetryOptions
+
+    /// <summary>How many connect attempts to make in total, including the first.</summary>
     public int RetryAttempts { get; set; } = RetryOptions.Default.Attempts;
+
+    /// <summary>The wait before the second attempt; doubles thereafter.</summary>
     public TimeSpan RetryInitialDelay { get; set; } = RetryOptions.Default.InitialDelay;
+
+    /// <summary>The ceiling the retry doubling is capped at.</summary>
     public TimeSpan RetryMaxDelay { get; set; } = RetryOptions.Default.MaxDelay;
+
+    /// <summary>How long any single connect attempt may take before it is abandoned.</summary>
     public TimeSpan RetryAttemptTimeout { get; set; } = RetryOptions.Default.AttemptTimeout;
 }

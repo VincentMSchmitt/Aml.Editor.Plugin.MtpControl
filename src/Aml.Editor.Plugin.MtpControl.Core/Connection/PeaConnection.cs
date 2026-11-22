@@ -14,6 +14,8 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Connection;
 /// CheckApplicationInstanceCertificatesAsync covers it on Windows/.NET, and GUIverse's workarounds
 /// existed only for Unity/Android.
 /// </summary>
+/// <param name="options">Everything needed to open the session; validated at construction.</param>
+/// <param name="trustDecider">Consulted for any server certificate that is not already trusted.</param>
 public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrustDecider trustDecider)
     : IPeaConnection
 {
@@ -33,11 +35,13 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
     private PeaModel? _model;
     private bool _disposed;
 
+    /// <inheritdoc />
     public ConnectionState State { get; private set; } = ConnectionState.Disconnected;
 
     /// <summary>How many initial-connect attempts the last ConnectAsync made. Test observability.</summary>
     public int ConnectAttemptsMade { get; private set; }
 
+    /// <inheritdoc />
     public event EventHandler<ConnectionStateChangedEventArgs>? StateChanged;
 
     /// <summary>The connected server's namespace table, in index order. Empty when disconnected.</summary>
@@ -48,6 +52,7 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
                 .Select(i => _session.NamespaceUris.GetString((uint)i))
                 .ToList();
 
+    /// <inheritdoc />
     public async Task<NodeResolutionReport> ConnectAsync(PeaModel model, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -122,6 +127,7 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
         return ResolveNodes(model);
     }
 
+    /// <inheritdoc />
     public async Task DisconnectAsync(CancellationToken ct)
     {
         await SafeCloseAsync();
@@ -132,12 +138,16 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
     /// Whether the MTP permits writing this node: bit 1 of the OPC UA AccessLevel bitmask. Access 0
     /// — which is also what a malformed value parses to — blocks writes, the safe direction to fail.
     /// </summary>
+    /// <summary>Whether a node's Access byte carries the write bit.</summary>
+    /// <param name="node">The node to test.</param>
+    /// <returns>True when writing is permitted by the MTP's own declaration.</returns>
     public static bool IsWritable(NodeRef node)
     {
         ArgumentNullException.ThrowIfNull(node);
         return (node.Access & 2) != 0;
     }
 
+    /// <inheritdoc />
     public async Task<DataValue> ReadAsync(NodeRef node, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -148,6 +158,7 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
         return await _session!.ReadValueAsync(nodeId, ct);
     }
 
+    /// <inheritdoc />
     public async Task WriteAsync<T>(NodeRef node, T value, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -176,6 +187,7 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
                 status, $"The server rejected the write to '{node.Identifier}': {status}.");
     }
 
+    /// <inheritdoc />
     public async Task<ISubscriptionHandle> SubscribeAsync(
         IEnumerable<NodeRef> nodes, Action<NodeRef, DataValue> onChange, CancellationToken ct)
     {
@@ -396,6 +408,8 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
         }
     }
 
+    /// <summary>Closes the session and releases the SDK machinery behind it.</summary>
+    /// <returns>A task that completes once everything is released.</returns>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
@@ -408,6 +422,7 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
     /// Empties the trusted-peer store. Test support: without it, a certificate trusted by an earlier
     /// run means the trust decider is never consulted and a rejection test asserts nothing.
     /// </summary>
+    /// <param name="pki">The store layout whose trusted-peer folder is to be emptied.</param>
     public static void ClearTrustedPeerStore(PkiPaths pki)
     {
         ArgumentNullException.ThrowIfNull(pki);
@@ -543,6 +558,9 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
     /// <summary>What a server actually advertises — the Security tab's Discover button (design
     /// spec §2.3). Static and side-effect-free: no session, no certificate trust decision, just a
     /// read-only query, unlike everything else in this class.</summary>
+    /// <param name="endpointUrl">The <c>opc.tcp://</c> endpoint to query.</param>
+    /// <param name="ct">Cancels the query.</param>
+    /// <returns>The distinct mode/policy pairs the server advertises.</returns>
     public static async Task<IReadOnlyList<(MessageSecurityMode Mode, string PolicyUri)>> DiscoverSecurityPoliciesAsync(
         string endpointUrl, CancellationToken ct)
     {

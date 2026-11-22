@@ -8,6 +8,7 @@ namespace Aml.Editor.Plugin.MtpControl.Views;
 
 public partial class AboutWindow : MetroWindow
 {
+    /// <summary>Creates the window, stamped with the running version and themed to match the host.</summary>
     public AboutWindow()
     {
         InitializeComponent();

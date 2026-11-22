@@ -36,6 +36,15 @@ public sealed class PeaController : IAsyncDisposable
     private CAEXDocument? _document;
     private string? _lastWrittenEndpointUrl;
 
+    /// <summary>Creates the controller.</summary>
+    /// <param name="connectionFactory">
+    /// Builds the OPC UA connection from resolved options. Tests pass a fake; leaving it null
+    /// makes any connect attempt throw rather than silently doing nothing.
+    /// </param>
+    /// <param name="credentialStoreFactory">
+    /// Builds the credential store for a target name. Defaults to one that stores nothing.
+    /// </param>
+    /// <param name="initialArmedState">What to arm as at construction; Monitor by default.</param>
     public PeaController(
         Func<PeaConnectionOptions, IPeaConnection>? connectionFactory = null,
         Func<string, ICredentialStore>? credentialStoreFactory = null,
@@ -47,10 +56,13 @@ public sealed class PeaController : IAsyncDisposable
         Armed = initialArmedState;
     }
 
+    /// <summary>Where the controller is in its lifecycle.</summary>
     public PeaControllerState State { get; private set; } = PeaControllerState.Idle;
 
+    /// <summary>The extracted PEA, or null when no document is loaded.</summary>
     public PeaModel? Model { get; private set; }
 
+    /// <summary>Where the loaded document came from, which selects the write-back strategy.</summary>
     public MtpSource? Source { get; private set; }
 
     /// <summary>
@@ -70,6 +82,8 @@ public sealed class PeaController : IAsyncDisposable
     /// <paramref name="refId"/> names no service, the service carries no element id, or the
     /// document no longer contains it.
     /// </summary>
+    /// <param name="refId">The service's reference id.</param>
+    /// <returns>The CAEX element, or null when the document no longer contains it.</returns>
     public InternalElementType? TryGetServiceElement(string refId)
     {
         if (_document is null || Model is null) return null;
@@ -78,9 +92,11 @@ public sealed class PeaController : IAsyncDisposable
         return service is null ? null : ServiceElementLocator.Find(_document, service.ElementId);
     }
 
+    /// <summary>Whether the panel may write to the PEA. Drops back to Monitor on any disconnect.</summary>
     public ArmedState Armed { get; private set; }
 
     /// <summary>Throws unless a connection is live — arming with nothing connected is meaningless.</summary>
+    /// <exception cref="InvalidOperationException">Nothing is connected.</exception>
     public void Arm()
     {
         if (State != PeaControllerState.Connected)
@@ -90,6 +106,7 @@ public sealed class PeaController : IAsyncDisposable
     }
 
     /// <summary>Always allowed; a no-op if already Monitor.</summary>
+    /// <returns>Nothing; the controller returns to Monitor.</returns>
     public void Disarm()
     {
         if (Armed == ArmedState.Monitor) return;
@@ -97,6 +114,7 @@ public sealed class PeaController : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>The OPC UA endpoints the loaded MTP declares. Empty when no document is loaded.</summary>
     public IReadOnlyList<EndpointCandidate> EndpointCandidates => Model?.EndpointCandidates ?? [];
 
     /// <summary>Set when <see cref="LoadDocument"/> was given a document that is not an MTP.</summary>
@@ -129,8 +147,18 @@ public sealed class PeaController : IAsyncDisposable
             s => s.RefId,
             s => _accumulators.TryGetValue(s.RefId, out var acc) ? acc.ToSnapshot(IsStale(acc)) : ServiceSnapshot.Empty));
 
+    /// <summary>Raised whenever any observable property may have moved, so a panel can refresh.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>
+    /// Loads and extracts a document, replacing whatever was loaded before. Does not connect.
+    /// </summary>
+    /// <param name="document">The CAEX document to extract a PEA from.</param>
+    /// <param name="source">Where it came from, which selects the endpoint write-back strategy.</param>
+    /// <param name="isEditorDocument">
+    /// True when <paramref name="document"/> is the editor's own live instance, which is what makes
+    /// selecting a service in the editor's AML tree possible.
+    /// </param>
     public void LoadDocument(CAEXDocument document, MtpSource? source = null, bool isEditorDocument = false)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -162,6 +190,7 @@ public sealed class PeaController : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Drops the loaded document and returns to <see cref="PeaControllerState.Idle"/>.</summary>
     public void UnloadDocument()
     {
         Disarm();
@@ -181,6 +210,15 @@ public sealed class PeaController : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Writes an endpoint URL back into the loaded document, using whichever writer matches
+    /// where the document came from.
+    /// </summary>
+    /// <param name="elementId">The element whose endpoint URL is being replaced.</param>
+    /// <param name="endpointUrl">The new URL.</param>
+    /// <param name="ct">Cancels the write.</param>
+    /// <returns>Whether the edit alone suffices, or a Repack is still needed.</returns>
+    /// <exception cref="InvalidOperationException">No document is loaded.</exception>
     public Task<EndpointWriteResult> WriteEndpointToDocumentAsync(
         string elementId, string endpointUrl, CancellationToken ct)
     {
@@ -223,6 +261,14 @@ public sealed class PeaController : IAsyncDisposable
     /// prevented, not a case to degrade quietly from.
     /// </para>
     /// </summary>
+    /// <param name="expectedContainerPath">
+    /// The container the caller believes is loaded. Checked against the real one, so a repack can
+    /// never hit a different file than the caller meant.
+    /// </param>
+    /// <param name="savedManifestPath">The edited AML to pack back in as the manifest.</param>
+    /// <param name="ct">Cancels the repack.</param>
+    /// <returns>The verified endpoint and where the original was backed up.</returns>
+    /// <exception cref="InvalidOperationException">The loaded MTP is not a container, or is a different one.</exception>
     public async Task<RepackResult> RepackContainerAsync(
         string expectedContainerPath, string savedManifestPath, CancellationToken ct)
     {
@@ -242,6 +288,18 @@ public sealed class PeaController : IAsyncDisposable
         return result;
     }
 
+    /// <summary>
+    /// Connects to the PEA and starts the subscription that feeds the panel. Arming state is
+    /// untouched by a successful connect — the panel starts in Monitor and must be armed explicitly.
+    /// </summary>
+    /// <param name="endpoint">Which of the MTP's declared endpoints to connect to.</param>
+    /// <param name="settings">Security, identity, subscription and retry settings.</param>
+    /// <param name="sessionName">Session name to present to the server.</param>
+    /// <param name="applicationName">Application name to present to the server.</param>
+    /// <param name="sessionTimeout">How long the server should keep the session without contact.</param>
+    /// <param name="ct">Cancels the attempt, including its retry schedule.</param>
+    /// <returns>A task that completes once connected, or faulted with the reason.</returns>
+    /// <exception cref="InvalidOperationException">No document is loaded.</exception>
     public async Task ConnectAsync(
         EndpointCandidate endpoint, PluginSettings settings, string sessionName, string applicationName,
         TimeSpan sessionTimeout, CancellationToken ct)
@@ -284,6 +342,9 @@ public sealed class PeaController : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Disconnects and returns to Monitor, so an armed panel is never left armed.</summary>
+    /// <param name="ct">Cancels the disconnect.</param>
+    /// <returns>A task that completes once the session is closed.</returns>
     public async Task DisconnectAsync(CancellationToken ct)
     {
         Disarm();
@@ -301,6 +362,13 @@ public sealed class PeaController : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Whether a command may be offered: armed for control, connected, in the state machine's
+    /// scope, and permitted by the PEA's own live <c>CommandEn</c> mask.
+    /// </summary>
+    /// <param name="serviceRefId">Which service.</param>
+    /// <param name="cmd">Which command.</param>
+    /// <returns>True only when every gate agrees.</returns>
     public bool CanIssueCommand(string serviceRefId, ServiceCommand cmd)
     {
         if (!IsControlReady(serviceRefId, out var snapshot)) return false;
@@ -309,6 +377,9 @@ public sealed class PeaController : IAsyncDisposable
             && snapshot.OperationMode.Active == "Operator";
     }
 
+    /// <summary>Whether a procedure change may be offered for this service.</summary>
+    /// <param name="serviceRefId">Which service.</param>
+    /// <returns>True when armed for control and the service is ready for a write.</returns>
     public bool CanWriteProcedure(string serviceRefId)
     {
         if (!IsControlReady(serviceRefId, out var snapshot)) return false;
@@ -318,8 +389,15 @@ public sealed class PeaController : IAsyncDisposable
     /// <summary>Arming, connection and staleness only — no operation-mode check. Gating a mode
     /// switch on already being in Operator mode would make it impossible to ever leave Automatic
     /// (design spec §2.2).</summary>
+    /// <param name="serviceRefId">Which service.</param>
+    /// <returns>True when armed for control and the service is ready for a write.</returns>
     public bool CanWriteMode(string serviceRefId) => IsControlReady(serviceRefId, out _);
 
+    /// <summary>Issues a command to a service, re-checking every gate before it writes.</summary>
+    /// <param name="serviceRefId">Which service.</param>
+    /// <param name="cmd">The command to write to <c>CommandOp</c>.</param>
+    /// <param name="ct">Cancels the write.</param>
+    /// <returns>A task that completes when the server has accepted the write.</returns>
     public async Task WriteCommandAsync(string serviceRefId, ServiceCommand cmd, CancellationToken ct)
     {
         if (!CanIssueCommand(serviceRefId, cmd))
@@ -330,6 +408,11 @@ public sealed class PeaController : IAsyncDisposable
         await _connection!.WriteAsync(node, (uint)cmd, ct);
     }
 
+    /// <summary>Requests a different procedure for a service.</summary>
+    /// <param name="serviceRefId">Which service.</param>
+    /// <param name="procedureId">The procedure to request.</param>
+    /// <param name="ct">Cancels the write.</param>
+    /// <returns>A task that completes when the server has accepted the write.</returns>
     public async Task WriteProcedureAsync(string serviceRefId, int procedureId, CancellationToken ct)
     {
         if (!CanWriteProcedure(serviceRefId))
@@ -342,6 +425,11 @@ public sealed class PeaController : IAsyncDisposable
         await _connection!.WriteAsync(node, (uint)procedureId, ct);
     }
 
+    /// <summary>Switches a service's operation mode.</summary>
+    /// <param name="serviceRefId">Which service.</param>
+    /// <param name="target">Which Op flag to write.</param>
+    /// <param name="ct">Cancels the write.</param>
+    /// <returns>A task that completes when the server has accepted the write.</returns>
     public async Task WriteOperationModeAsync(string serviceRefId, OperationModeTarget target, CancellationToken ct)
     {
         if (!CanWriteMode(serviceRefId))
@@ -359,6 +447,11 @@ public sealed class PeaController : IAsyncDisposable
         await _connection!.WriteAsync(node, true, ct);
     }
 
+    /// <summary>Switches a service's source mode.</summary>
+    /// <param name="serviceRefId">Which service.</param>
+    /// <param name="target">Which Op flag to write.</param>
+    /// <param name="ct">Cancels the write.</param>
+    /// <returns>A task that completes when the server has accepted the write.</returns>
     public async Task WriteSourceModeAsync(string serviceRefId, SourceModeTarget target, CancellationToken ct)
     {
         if (!CanWriteMode(serviceRefId))
@@ -375,6 +468,8 @@ public sealed class PeaController : IAsyncDisposable
         await _connection!.WriteAsync(node, true, ct);
     }
 
+    /// <summary>Disposes the underlying connection, if one is live.</summary>
+    /// <returns>A task that completes once the connection is disposed.</returns>
     public async ValueTask DisposeAsync() => await SafeDisposeConnectionAsync();
 
     private bool IsControlReady(string serviceRefId, out ServiceSnapshot snapshot)
