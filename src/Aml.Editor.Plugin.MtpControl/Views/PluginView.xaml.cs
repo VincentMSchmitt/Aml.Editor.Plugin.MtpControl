@@ -68,6 +68,14 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     /// discarded and re-parsed from disk (parent design spec §6.1 "one document, not two").</summary>
     private CAEXDocument? _pendingLiveDocument;
 
+    /// <summary>
+    /// The path of the document this plugin was last explicitly asked to open (the Open MTP file picker), until
+    /// its version refusal has been shown or another document becomes active. The refusal info box is shown
+    /// only for this path, and consuming it is what makes one open show one box: the host loads every document
+    /// twice per open, and the panel reports a refusal for each load.
+    /// </summary>
+    private string? _explicitOpenPath;
+
     /// <summary>Backs the "Open MTP file" menu command — gated on the base class's <c>IsActive</c>
     /// (via <see cref="ActivateCommandExecute"/>/<see cref="TerminateCommandExecute"/>) the same way
     /// MtpVerificationPlugin gates its own menu commands on its controller's <c>IsActive</c>.</summary>
@@ -118,6 +126,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         _viewModel.ExpandRequested += (_, refId) => scrollBehavior.BringIntoView(refId);
         _viewModel.SelectInTreeRequested += (_, refId) => SelectServiceInEditor(refId);
         _viewModel.NonContainerMtpLoaded += (_, _) => ShowNonContainerMtpNotice();
+        _viewModel.VersionRefused += (_, e) => ShowVersionRefusalIfExplicit(e);
 
         _openMtpFileCommand = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(OpenMtpFile, () => IsActive);
         _settingsCommand = new Aml.Editor.Plugin.MtpControl.Commands.RelayCommand(() => OpenSettings(), () => IsActive);
@@ -285,10 +294,31 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         _settingsStore.Save(settings);
     }
 
+    /// <summary>
+    /// The refusal info box (MTP Version Support §3): shown once, and only when the refused document is the one
+    /// the user explicitly opened through this plugin — a document merely followed in the editor gets the red
+    /// flair and nothing more. Posted rather than shown inline: the refusal arrives inside the host's own
+    /// document-open sequence, and a modal opened there would stall that sequence half-way, before the second
+    /// load that hands over the editor's live document.
+    /// </summary>
+    private void ShowVersionRefusalIfExplicit(MtpVersionRefusedEventArgs refusal)
+    {
+        if (!string.Equals(refusal.AmlPath, _explicitOpenPath, StringComparison.OrdinalIgnoreCase)) return;
+        _explicitOpenPath = null;
+
+        var reason = refusal.Version.RefusalReason ?? "This MTP's version is not supported.";
+        _ = Dispatcher.InvokeAsync(() =>
+            MessageBox.Show(reason, "MTP version not supported", MessageBoxButton.OK, MessageBoxImage.Information));
+    }
+
     /// <summary>Follows the editor to a newly opened or switched-to document.</summary>
     /// <param name="amlFilePath">The path the host reports as newly active.</param>
     public override void ChangeAMLFilePath(string amlFilePath)
     {
+        // A different document became active: whatever was explicitly opened is no longer the one being loaded.
+        if (!string.Equals(amlFilePath, _explicitOpenPath, StringComparison.OrdinalIgnoreCase))
+            _explicitOpenPath = null;
+
         MtpSource source;
         if (_containerOrigins.TryGetContainer(amlFilePath) is { } containerPath)
         {
@@ -362,6 +392,7 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
         }
 
         _lastOpenedAmlPath = null;
+        _explicitOpenPath = null;
         DiscardExtractedAml();
         _viewModel.OnDocumentClosed();
     }
@@ -524,11 +555,13 @@ public partial class PluginView : PluginViewBase, INotifyAMLDocumentLoad, INotif
     {
         _lastOpenedAmlPath = path;   // set before OpenCAEXFile: the echo can land re-entrantly
         _awaitingOwnEditorEcho = true;
+        _explicitOpenPath = path;
 
         if (this.OpenCAEXFile(path, out var args)) return true;
 
         _lastOpenedAmlPath = null;
         _awaitingOwnEditorEcho = false;
+        _explicitOpenPath = null;
         if (!args.Cancelled)
             MessageBox.Show("The editor did not open the file.", "Open MTP file",
                 MessageBoxButton.OK, MessageBoxImage.Error);

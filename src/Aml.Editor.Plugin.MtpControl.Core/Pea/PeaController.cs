@@ -130,6 +130,13 @@ public sealed class PeaController : IAsyncDisposable
     public MtpVersionInfo? VersionInfo { get; private set; }
 
     /// <summary>
+    /// Whether the loaded document is an MTP at all — has a <c>ModuleTypePackage</c> element. Distinguishes a refused
+    /// MTP version (a version question the panel shows as such) from a document that is no MTP, whose
+    /// <see cref="VersionInfo"/> is refused too but has no version to talk about.
+    /// </summary>
+    public bool IsMtp { get; private set; }
+
+    /// <summary>
     /// The version the user forced with <see cref="ForceVersion"/>, or null for automatic detection. Per document
     /// and never persisted: every <see cref="LoadDocument"/> starts on automatic.
     /// </summary>
@@ -198,11 +205,12 @@ public sealed class PeaController : IAsyncDisposable
         ConnectedEndpointUrl = null;
         EndpointUrlOverride = null;
         ForcedVersion = null;
+        IsMtp = MtpModelExtractor.FindModuleTypePackage(document) is not null;
 
         Apply(loaded);
         Changed?.Invoke(this, EventArgs.Empty);
 
-        if (loaded.Version.IsRefused && MtpModelExtractor.FindModuleTypePackage(document) is not null)
+        if (loaded.Version.IsRefused && IsMtp)
             VersionRefused?.Invoke(this, loaded.Version);
     }
 
@@ -268,6 +276,7 @@ public sealed class PeaController : IAsyncDisposable
         ExtractionError = null;
         VersionInfo = null;
         ForcedVersion = null;
+        IsMtp = false;
         ConnectionError = null;
         NodeResolution = null;
         _accumulators.Clear();

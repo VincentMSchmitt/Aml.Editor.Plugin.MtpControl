@@ -82,6 +82,26 @@ public class PeaControllerVersionTests
     }
 
     [Fact]
+    public void IsMtp_tells_a_refused_MTP_from_a_document_that_is_no_MTP()
+    {
+        var controller = new PeaController();
+
+        controller.LoadDocument(FixtureLoader.Load("Declared_2_1_0.aml"));
+        Assert.True(controller.IsMtp);
+        Assert.True(controller.VersionInfo!.IsRefused);
+
+        controller.LoadDocument(CAEXDocument.New_CAEXDocument());
+        Assert.False(controller.IsMtp);
+        Assert.True(controller.VersionInfo!.IsRefused);
+
+        controller.LoadDocument(FixtureLoader.Load(Tia20));
+        Assert.True(controller.IsMtp);
+
+        controller.UnloadDocument();
+        Assert.False(controller.IsMtp);
+    }
+
+    [Fact]
     public void The_refusal_signal_follows_the_state_change()
     {
         var controller = new PeaController();

@@ -35,6 +35,13 @@ internal static class StatusBrushes
     internal const string ChannelFreeBorder = "Channel.Free.Border.Brush";
     internal const string ChannelFreeForeground = "Channel.Free.Foreground.Brush";
 
+    /// <summary>The version flair's yellow: a file read on a weaker footing — its version inferred from the
+    /// structure, or forced by the user. Its own triplet rather than <see cref="ArmedBackground"/>'s orange,
+    /// which means "commands reach the plant" and must not be diluted.</summary>
+    internal const string CautionBackground = "Caution.Background.Brush";
+    internal const string CautionBorder = "Caution.Border.Brush";
+    internal const string CautionForeground = "Caution.Foreground.Brush";
+
     internal const string ChannelLockedBackground = "Channel.Locked.Background.Brush";
     internal const string ChannelLockedBorder = "Channel.Locked.Border.Brush";
     internal const string ChannelLockedForeground = "Channel.Locked.Foreground.Brush";
@@ -112,6 +119,13 @@ internal static class StatusBrushes
         resources[ChannelFreeBackground] = Brush(dark ? "#0E2A20" : "#E4F3ED");
         resources[ChannelFreeBorder] = Brush(dark ? "#245944" : "#A8D4C2");
         resources[ChannelFreeForeground] = Brush(dark ? "#3FBF8C" : "#037A54");
+
+        // the Pending amber as text (#8D4902 / #FCA910) on a tint of the same hue: text on fill measures
+        // 6.09 light / 7.15 dark, over the 4.5 floor; the fill is 1.12 / 1.11 against the panel and the
+        // border 1.59 / 2.29 — decorative separation, like the other chips' borders
+        resources[CautionBackground] = Brush(dark ? "#3A2A07" : "#FFF1D6");
+        resources[CautionBorder] = Brush(dark ? "#7A5512" : "#F2C77A");
+        resources[CautionForeground] = Brush(dark ? "#FCA910" : "#8D4902");
 
         // the neutral ramp inverts, so the same editor index is the right role in both themes
         resources[ChannelLockedBackground] = Brush(dark ? "#333333" : "#F4F4F4");  // Color_007

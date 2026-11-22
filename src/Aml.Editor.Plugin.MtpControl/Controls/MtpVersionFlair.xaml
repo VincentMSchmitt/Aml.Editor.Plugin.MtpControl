@@ -1,0 +1,116 @@
+<UserControl x:Class="Aml.Editor.Plugin.MtpControl.Controls.MtpVersionFlair"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:Aml.Editor.Plugin.MtpControl.Converters"
+             xmlns:core="clr-namespace:Aml.Editor.Plugin.MtpControl.Core.Mtp;assembly=Aml.Editor.Plugin.MtpControl.Core"
+             VerticalAlignment="Center">
+
+  <!-- The footer's version flair (MTP Version Support §3). DataContext is PeaPanelViewModel, inherited
+       from PluginView; everything it shows comes from VersionFlair, which Core projects and tests —
+       this file decides layout and colour only. The brushes are StatusBrushes keys, resolved against
+       PluginView's own Resources by the DynamicResource walk up the tree. -->
+  <UserControl.Resources>
+    <conv:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+  </UserControl.Resources>
+
+  <UserControl.Style>
+    <Style TargetType="UserControl">
+      <Setter Property="Visibility" Value="{Binding VersionFlair.IsVisible, Converter={StaticResource BoolToVisibility}}" />
+    </Style>
+  </UserControl.Style>
+
+  <!-- A ToggleButton so Space/Enter open the menu and the pressed look follows it. Never IsEnabled=False:
+       a disabled control greys its text, and the chip's colour IS the information. The menu itself is
+       gated instead — in Chip_Checked, by ContextMenuService.IsEnabled for right-click, and by
+       ForceVersionCommand's CanExecute. -->
+  <ToggleButton x:Name="Chip" Focusable="True"
+                ToolTip="{Binding VersionFlair.ToolTip}" ToolTipService.ShowOnDisabled="True"
+                ContextMenuService.IsEnabled="{Binding VersionFlair.IsMenuEnabled}"
+                Checked="Chip_Checked"
+                AutomationProperties.Name="{Binding VersionFlair.Label}">
+    <ToggleButton.Style>
+      <Style TargetType="ToggleButton">
+        <Setter Property="Cursor" Value="Arrow" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding VersionFlair.IsMenuEnabled}" Value="True">
+            <Setter Property="Cursor" Value="Hand" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </ToggleButton.Style>
+
+    <ToggleButton.Template>
+      <ControlTemplate TargetType="ToggleButton">
+        <!-- Same shape as PluginView's ChannelChip: 2px corners, 1px border, 5,1 padding. Green and red
+             reuse Channel.Free.* and Error.*; yellow is Caution.*, never Armed.* (that orange means
+             "commands reach the plant"). -->
+        <Border CornerRadius="2" BorderThickness="1" Padding="5,1">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Background" Value="{DynamicResource Channel.Free.Background.Brush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource Channel.Free.Border.Brush}" />
+              <Setter Property="TextElement.Foreground" Value="{DynamicResource Channel.Free.Foreground.Brush}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding VersionFlair.Tone}" Value="Caution">
+                  <Setter Property="Background" Value="{DynamicResource Caution.Background.Brush}" />
+                  <Setter Property="BorderBrush" Value="{DynamicResource Caution.Border.Brush}" />
+                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Caution.Foreground.Brush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding VersionFlair.Tone}" Value="Refused">
+                  <Setter Property="Background" Value="{DynamicResource Error.Background.Brush}" />
+                  <Setter Property="BorderBrush" Value="{DynamicResource Error.Border.Brush}" />
+                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Error.Foreground.Brush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding VersionFlair.Label}" FontSize="9.5" VerticalAlignment="Center" />
+            <!-- The caret says "this opens a menu": absent for a file that can never be forced, dimmed
+                 while connected, when the menu exists but cannot be used. -->
+            <TextBlock Text="▾" FontSize="9.5" Margin="4,0,0,0" VerticalAlignment="Center"
+                       Visibility="{Binding VersionFlair.HasMenu, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Opacity" Value="1" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding VersionFlair.IsMenuEnabled}" Value="False">
+                      <Setter Property="Opacity" Value="0.45" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+        </Border>
+      </ControlTemplate>
+    </ToggleButton.Template>
+
+    <ToggleButton.ContextMenu>
+      <!-- Not in the visual tree: bindings reach the view model through PlacementTarget, as the
+           service row's context menu does. The check marks are one-way projections of the
+           controller's ForcedVersion, so a refused ForceVersion can never leave a wrong item checked. -->
+      <ContextMenu Closed="Menu_Closed" Placement="Top">
+        <MenuItem Header="{Binding PlacementTarget.DataContext.VersionFlair.AutoItemLabel,
+                                   RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                  IsChecked="{Binding PlacementTarget.DataContext.IsVersionAuto, Mode=OneWay,
+                                      RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                  Command="{Binding PlacementTarget.DataContext.ForceVersionCommand,
+                                    RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                  CommandParameter="{x:Null}" />
+        <MenuItem Header="Force MTP 1.1"
+                  IsChecked="{Binding PlacementTarget.DataContext.IsVersionForced11, Mode=OneWay,
+                                      RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                  Command="{Binding PlacementTarget.DataContext.ForceVersionCommand,
+                                    RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                  CommandParameter="{x:Static core:MtpVersion.Mtp11}" />
+        <MenuItem Header="Force MTP 2.0"
+                  IsChecked="{Binding PlacementTarget.DataContext.IsVersionForced20, Mode=OneWay,
+                                      RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                  Command="{Binding PlacementTarget.DataContext.ForceVersionCommand,
+                                    RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                  CommandParameter="{x:Static core:MtpVersion.Mtp20}" />
+      </ContextMenu>
+    </ToggleButton.ContextMenu>
+  </ToggleButton>
+</UserControl>

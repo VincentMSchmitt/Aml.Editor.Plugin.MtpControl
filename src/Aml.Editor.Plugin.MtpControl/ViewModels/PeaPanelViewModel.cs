@@ -87,6 +87,11 @@ public sealed class PeaPanelViewModel : ViewModelBase
     /// first <see cref="Refresh"/>, which never reads as "was Connected."</summary>
     private PeaControllerState? _previousConnectionState;
 
+    /// <summary>Set by the controller's <see cref="PeaController.VersionRefused"/> while
+    /// <see cref="PeaController.LoadDocument"/> runs, and turned into <see cref="VersionRefused"/> — with the
+    /// path, which the controller does not know — once the load has finished.</summary>
+    private MtpVersionInfo? _refusedOnThisLoad;
+
     /// <summary>Creates the panel's view model.</summary>
     /// <param name="dispatcher">The UI dispatcher every SDK-thread callback is marshalled onto.</param>
     /// <param name="resolveBrush">Looks a resource key up in the owning view's scope. Optional
@@ -103,11 +108,13 @@ public sealed class PeaPanelViewModel : ViewModelBase
             options => new PeaConnection(options, new WpfCertificateTrustDecider(dispatcher)),
             credentialStoreFactory: url => new WindowsCredentialManagerStore(CredentialTarget.For(url)));
         _controller.Changed += (_, _) => _dispatcher.Invoke(Refresh);
+        _controller.VersionRefused += (_, info) => _refusedOnThisLoad = info;
 
         ConnectionCommand = new AsyncRelayCommand(
             RunConnectionActionAsync, () => CanRunConnectionAction, ex => ErrorText = ex.Message);
         ArmCommand = new RelayCommand(_controller.Arm, () => _controller.State == PeaControllerState.Connected && !IsArmed);
         DisarmCommand = new RelayCommand(_controller.Disarm, () => IsArmed);
+        ForceVersionCommand = new RelayCommand<MtpVersion?>(ForceVersion, _ => VersionFlair.IsMenuEnabled);
 
         Refresh();
     }
@@ -178,6 +185,55 @@ public sealed class PeaPanelViewModel : ViewModelBase
 
         _noticeShownForPath = editorDocument.Path;
         NonContainerMtpLoaded?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Raised after a load whose document is an MTP whose version is refused, with the document's path. Raised
+    /// for every such load — the host loads each document twice per open — so deciding whether this was an
+    /// explicit open that deserves the info box is <c>PluginView</c>'s job, which is also where MessageBox stays.
+    /// Never raised by <see cref="ForceVersionCommand"/>.
+    /// </summary>
+    public event EventHandler<MtpVersionRefusedEventArgs>? VersionRefused;
+
+    /// <summary>The footer's version flair: label, tone, tooltip and menu state, projected in Core.</summary>
+    public MtpVersionFlair VersionFlair => MtpVersionFlairProjection.Project(
+        _controller.VersionInfo,
+        _controller.IsMtp,
+        isConnected: _controller.State is PeaControllerState.Connected or PeaControllerState.Connecting);
+
+    /// <summary>Re-reads the loaded document as the version in the parameter, or on automatic for null.
+    /// Enabled only while the flair's menu is (never while connected).</summary>
+    public RelayCommand<MtpVersion?> ForceVersionCommand { get; }
+
+    /// <summary>Which version-menu entry carries the check mark.</summary>
+    public bool IsVersionAuto => VersionFlair.ForcedVersion is null;
+
+    /// <summary>Whether MTP 1.1 is forced.</summary>
+    public bool IsVersionForced11 => VersionFlair.ForcedVersion == MtpVersion.Mtp11;
+
+    /// <summary>Whether MTP 2.0 is forced.</summary>
+    public bool IsVersionForced20 => VersionFlair.ForcedVersion == MtpVersion.Mtp20;
+
+    /// <summary>
+    /// A refused MTP version — the flair (and, on an explicit open, the info box) says so, so the red error
+    /// strip stays empty for it (design note <i>MTP Version Support</i> §3). A document that is no MTP at all
+    /// keeps its error line: it has no flair to explain it.
+    /// </summary>
+    private bool IsVersionRefusal => _controller.IsMtp && _controller.VersionInfo is { IsRefused: true };
+
+    private void ForceVersion(MtpVersion? version)
+    {
+        try
+        {
+            _controller.ForceVersion(version);
+            // The candidates may have changed with the profile; a selection from the previous reading must not
+            // survive into this one, exactly as on a new load.
+            SelectedEndpoint = null;
+        }
+        catch (InvalidOperationException ex)
+        {
+            ErrorText = ex.Message;
+        }
     }
 
     /// <summary>Read fresh on every click, exactly as <see cref="ConfirmDisruptiveCommand"/> reads
@@ -333,6 +389,9 @@ public sealed class PeaPanelViewModel : ViewModelBase
     /// <summary>What to show when there are no service rows yet.</summary>
     public string EmptyStateText => _controller.State switch
     {
+        PeaControllerState.Idle when IsVersionRefusal && _controller.VersionInfo!.CanForce =>
+            "This MTP does not say which version it is. Choose one from the version flair below.",
+        PeaControllerState.Idle when IsVersionRefusal => "This MTP's version is not supported.",
         PeaControllerState.Idle => "Open an MTP or AMLX file to see its services.",
         PeaControllerState.Extracted when _controller.EndpointCandidates.Count == 0 =>
             "This MTP declares no OPC UA server.",
@@ -448,7 +507,10 @@ public sealed class PeaPanelViewModel : ViewModelBase
                 await _controller.DisconnectAsync(CancellationToken.None);
 
             var document = liveDocument ?? CAEXDocument.LoadFromFile(amlFilePath);
+            _refusedOnThisLoad = null;
             _controller.LoadDocument(document, source, isEditorDocument: liveDocument is not null);
+            var refused = _refusedOnThisLoad;
+            _refusedOnThisLoad = null;
             // The controller cleared the endpoint override; the selected candidate is the view's
             // half of the same state and must not survive into a different document either. The
             // AvailableEndpoints rebuild also drops it from the collection, but relying on the
@@ -458,6 +520,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
             _selectInTreeReasonMemo.Clear();
             _loadedAmlPath = amlFilePath;
             RaiseNonContainerNoticeIfNeeded();
+            if (refused is not null) VersionRefused?.Invoke(this, new MtpVersionRefusedEventArgs(amlFilePath, refused));
         }
         catch (Exception ex)
         {
@@ -502,7 +565,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
 
     private void Refresh()
     {
-        ErrorText = _controller.ExtractionError ?? _controller.ConnectionError;
+        ErrorText = (IsVersionRefusal ? null : _controller.ExtractionError) ?? _controller.ConnectionError;
 
         // Update-in-place, matching UpdateServiceRows's shape: clearing and rebuilding this
         // collection every tick (the prior approach) transiently empties it, which resets the
@@ -535,6 +598,7 @@ public sealed class PeaPanelViewModel : ViewModelBase
         ConnectionCommand.RaiseCanExecuteChanged();
         ArmCommand.RaiseCanExecuteChanged();
         DisarmCommand.RaiseCanExecuteChanged();
+        ForceVersionCommand.RaiseCanExecuteChanged();
 
         OnPropertyChanged(nameof(IsArmed));
         OnPropertyChanged(nameof(IsMonitoring));
@@ -548,6 +612,10 @@ public sealed class PeaPanelViewModel : ViewModelBase
         OnPropertyChanged(nameof(EmptyStateText));
         OnPropertyChanged(nameof(ShowOpenMtpLink));
         OnPropertyChanged(nameof(ShowCertificateManagerLink));
+        OnPropertyChanged(nameof(VersionFlair));
+        OnPropertyChanged(nameof(IsVersionAuto));
+        OnPropertyChanged(nameof(IsVersionForced11));
+        OnPropertyChanged(nameof(IsVersionForced20));
     }
 
     /// <summary>Called by <c>PluginView.ApplyTheme</c> after <see cref="Theming.StatusBrushes"/>
@@ -662,3 +730,8 @@ public sealed class PeaPanelViewModel : ViewModelBase
         return result == MessageBoxResult.Yes;
     }
 }
+
+/// <summary>A load refused for its MTP version: which document, and the decision.</summary>
+/// <param name="AmlPath">The path the document was loaded from.</param>
+/// <param name="Version">The version decision, carrying <see cref="MtpVersionInfo.RefusalReason"/>.</param>
+public sealed record MtpVersionRefusedEventArgs(string AmlPath, MtpVersionInfo Version);

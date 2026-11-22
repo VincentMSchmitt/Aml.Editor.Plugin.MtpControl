@@ -451,3 +451,46 @@ the CODESYS Control Win V3 soft-PLC with the Bohrmodul project loaded.
     is written to the PEA — this is a read-only navigation gesture and must stay one.
 12. Repeat step 2 in light and dark theme (this project's theme-toggle convention); the menu item
     must render legibly in both.
+
+## MTP version flair and refusal info box (MTP-CTL-07, plugin 1.1.0)
+
+The flair's label, tone and menu state are covered by `MtpVersionFlairProjectionTests`; what is left
+is the WPF surface and the host's load sequence, which need the **real AML Editor** with package
+**1.1.0** installed (the version bump is what makes the editor pick the build up). Use the fixtures
+under `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Fixtures/`.
+
+1. **Declared, green.** Open `DrillingModule.mtp` with **Open MTP file**. The footer reads the service
+   count on the left and a green **MTP 1.1 ▾** chip on the right. Its tooltip shows
+   `Declared: VDI/VDE/NAMUR 2658-1:Manifest 1.1.0`. Repeat with `TiaBohrmodul_Mtp20.mtp`: green
+   **MTP 2.0 ▾**, 1 service, and the endpoint `opc.tcp://192.168.0.1:4840` in the header.
+2. **Menu.** Click the chip (and separately press Space with it focused, and right-click it). The
+   same menu opens above it: **Auto (detected: 2.0)** checked, **Force MTP 1.1**, **Force MTP 2.0**.
+   The chip looks pressed while the menu is open and releases when it closes.
+3. **Forced, yellow.** Choose **Force MTP 1.1** on the TIA 2.0 file. The chip turns amber and reads
+   **File 2.0 · Using 1.1 (forced) ▾**; the service row stays but shows no live variables and the
+   header offers no Connect button (the 1.1 profile finds no 2.0 server). Choose **Auto** — back to
+   green **MTP 2.0** with the endpoint restored. Confirm the amber is not the orange of the
+   **Control** segment.
+4. **Inferred, yellow.** Open `Undeclared_Mtp11Structure.aml` with **Open MTP file**: amber
+   **MTP 1.1 (inferred) ▾**, tooltip names CommunicationSet.
+5. **Refused, red, info box once.** Open `Declared_2_1_0.aml` with **Open MTP file**. Exactly **one**
+   information box titled **MTP version not supported** appears, after the editor has finished
+   opening the file, with the "This MTP declares ModuleTypePackage:Manifest.Base 2.1.0. Supported: …"
+   text. The chip is red, **MTP 2.1 · not supported**, with **no** caret, and clicking it does nothing.
+   **The red error strip under the header stays empty**, and the body reads "This MTP's version is
+   not supported."
+6. **Refused but forceable.** Open `Undeclared_Ambiguous.aml` with **Open MTP file**: one info box;
+   red **MTP version unknown ▾** chip *with* a caret; the body asks to choose a version. Force
+   MTP 2.0: the chip turns amber **Using 2.0 (forced)** and no second info box appears. Choose Auto:
+   red again, still no second box.
+7. **No box when merely following the editor.** Open `Declared_2_1_0.aml` through the editor's own
+   **File > Open**. The chip is red but **no** info box appears.
+8. **Override resets per document.** Force MTP 1.1 on the TIA 2.0 file, open another document, then
+   reopen the TIA 2.0 file: the chip is green **MTP 2.0** on Auto again.
+9. **Locked while connected.** Connect to a PEA (the CODESYS soft-PLC with `DrillingModule`). The
+   caret dims, clicking or right-clicking the chip opens nothing, and the tooltip ends with
+   "Disconnect to change the version this file is read as." Disconnect: the menu works again.
+10. **Not an MTP.** Open a plain AML file that has no `ModuleTypePackage` (any non-MTP `.aml`). No chip
+    appears at all, and the existing "not an MTP" error line is still shown.
+11. **Themes.** Repeat steps 1, 3 and 5 in light and dark theme: green, amber and red chips are all
+    legible (Caution text measures 6.09 light / 7.15 dark on its fill).

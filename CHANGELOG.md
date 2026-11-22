@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The plugin package is at **1.1.0** from here on (bumped for the version flair, MTP-CTL-07); the release
+itself, with live verification, is MTP-CTL-08.
+
 ### Added
 
 - `MtpVersionDetector` (Core): decides whether a document is MTP 1.1 or MTP 2.0 before extraction —
@@ -32,7 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to re-read the loaded document as another version or back on automatic (`null`) — refused while a
   connection is live or being made, and on a file that declares an unsupported version — `ForcedVersion`,
   reset to automatic on every load and never persisted, and a `VersionRefused` event raised once per load of
-  an MTP whose version is refused. No UI uses the override or the event yet (MTP-CTL-07).
+  an MTP whose version is refused, and `IsMtp`, which tells a refused MTP from a document that is no MTP.
+- The MTP version flair (panel footer, right): green for a declared supported version, amber for an inferred
+  or forced one, red for a refused one, with the full declaration in its tooltip. Clicking it offers
+  *Auto (detected: …)* / *Force MTP 1.1* / *Force MTP 2.0*; the menu is locked while connected and absent
+  for a file that declares an unsupported version. Label, tone and menu state come from
+  `MtpVersionFlairProjection` in Core. New `Caution.*` amber brushes (6.09 light / 7.15 dark).
+- An information box, *MTP version not supported*, when a file explicitly opened with **Open MTP file** is
+  refused for its version — once per open. A refused version no longer fills the red error line; the flair
+  and the box explain it, and the empty-panel text says what to do.
 - MTP 2.0 conformance findings, each citing its clause of the V2.0.0 release: a broken `ServiceSet` /
   `DataAssemblySet` / `ServerAssemblySet` link (Part 1 §11.2); elements declared against an MTP 1.1
   library — `MTPDataObjectSUCLib` (Part 3 §8.6.2), `MTPCommunicationSUCLib` (Part 5 §8.4.2),

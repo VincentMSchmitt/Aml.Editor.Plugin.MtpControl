@@ -622,11 +622,15 @@
                  Foreground="{DynamicResource Error.Foreground.Brush}" />
     </Border>
 
-    <!-- footer -->
+    <!-- footer: service count left, the MTP version flair right (MTP Version Support §3) -->
     <Border DockPanel.Dock="Bottom" Padding="8,3"
             BorderBrush="{DynamicResource MahApps.Brushes.Gray8}" BorderThickness="0,1,0,0">
-      <TextBlock Text="{Binding ServiceCountText}" FontSize="10"
-                 Foreground="{DynamicResource Label.Muted.Brush}" />
+      <DockPanel LastChildFill="True">
+        <controls:MtpVersionFlair DockPanel.Dock="Right" Margin="6,0,0,0" />
+        <TextBlock Text="{Binding ServiceCountText}" FontSize="10" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis"
+                   Foreground="{DynamicResource Label.Muted.Brush}" />
+      </DockPanel>
     </Border>
 
     <!-- the only scrolling region -->
