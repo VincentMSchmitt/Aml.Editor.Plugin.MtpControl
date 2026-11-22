@@ -7,7 +7,6 @@ using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Engine.CAEX;
 using Opc.Ua;
-using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Pea;
 
@@ -118,8 +117,32 @@ public sealed class PeaController : IAsyncDisposable
     /// <summary>The OPC UA endpoints the loaded MTP declares. Empty when no document is loaded.</summary>
     public IReadOnlyList<EndpointCandidate> EndpointCandidates => Model?.EndpointCandidates ?? [];
 
-    /// <summary>Set when <see cref="LoadDocument"/> was given a document that is not an MTP.</summary>
+    /// <summary>
+    /// Set when the loaded document could not be read: it is not an MTP, or its version is refused — then this
+    /// is <see cref="MtpVersionInfo.RefusalReason"/>.
+    /// </summary>
     public string? ExtractionError { get; private set; }
+
+    /// <summary>
+    /// What version detection decided for the loaded document — on success and on refusal alike, so a refused file
+    /// can still say what it declared and why. Null only when no document is loaded.
+    /// </summary>
+    public MtpVersionInfo? VersionInfo { get; private set; }
+
+    /// <summary>
+    /// The version the user forced with <see cref="ForceVersion"/>, or null for automatic detection. Per document
+    /// and never persisted: every <see cref="LoadDocument"/> starts on automatic.
+    /// </summary>
+    public MtpVersion? ForcedVersion { get; private set; }
+
+    /// <summary>
+    /// Raised once per <see cref="LoadDocument"/> whose document is an MTP whose version is refused, after the
+    /// <see cref="Changed"/> that put the controller into its refused state. Not raised by
+    /// <see cref="ForceVersion"/>, even when returning to automatic refuses the file again — the user has already
+    /// been told — and not for a document that is no MTP at all, which is an extraction error, not a version
+    /// question. Whether to show anything is the view's decision.
+    /// </summary>
+    public event EventHandler<MtpVersionInfo>? VersionRefused;
 
     /// <summary>Set when the most recent <see cref="ConnectAsync"/> failed.</summary>
     public string? ConnectionError { get; private set; }
@@ -165,8 +188,7 @@ public sealed class PeaController : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(document);
         Disarm();
 
-        // Reads every file as MTP 1.1, as before profiles existed; MTP-CTL-06 switches this to MtpLoader.
-        var result = MtpModelExtractor.Extract(document, Mtp11Profile.Instance);
+        var loaded = MtpLoader.Load(document);
         _accumulators.Clear();
         _routing.Clear();
         _document = document;
@@ -175,21 +197,67 @@ public sealed class PeaController : IAsyncDisposable
         _lastWrittenEndpointUrl = null;
         ConnectedEndpointUrl = null;
         EndpointUrlOverride = null;
+        ForcedVersion = null;
 
-        if (result.IsOk)
+        Apply(loaded);
+        Changed?.Invoke(this, EventArgs.Empty);
+
+        if (loaded.Version.IsRefused && MtpModelExtractor.FindModuleTypePackage(document) is not null)
+            VersionRefused?.Invoke(this, loaded.Version);
+    }
+
+    /// <summary>
+    /// Re-reads the loaded document as <paramref name="version"/>, or with automatic detection when it is null.
+    /// Only while nothing is connected or connecting: a live connection is never disturbed, and its nodes were
+    /// bound against the model this would replace. Never raises <see cref="VersionRefused"/>.
+    /// </summary>
+    /// <param name="version">The version to read the document as; null returns to automatic detection.</param>
+    /// <exception cref="InvalidOperationException">
+    /// No document is loaded; a connection is live or being made; or <paramref name="version"/> is not null and
+    /// the document declares a version that can never be forced (<see cref="MtpVersionInfo.CanForce"/>).
+    /// </exception>
+    public void ForceVersion(MtpVersion? version)
+    {
+        if (_document is null || VersionInfo is null)
+            throw new InvalidOperationException("No document is loaded.");
+
+        if (State is PeaControllerState.Connecting or PeaControllerState.Connected)
+            throw new InvalidOperationException("Disconnect before changing the MTP version the file is read as.");
+
+        if (version is not null && !VersionInfo.CanForce)
+            throw new InvalidOperationException(
+                $"This MTP declares a version that cannot be overridden: {VersionInfo.RefusalReason}");
+
+        if (version == ForcedVersion) return;
+
+        Disarm();
+        _accumulators.Clear();
+        _routing.Clear();
+        NodeResolution = null;
+        ConnectionError = null;
+        ForcedVersion = version;
+
+        Apply(MtpLoader.Load(_document, version));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Takes a load result as the controller's model, error, version and state.</summary>
+    private void Apply(MtpLoadResult loaded)
+    {
+        VersionInfo = loaded.Version;
+
+        if (loaded.Extraction.IsOk)
         {
-            Model = result.Value;
+            Model = loaded.Extraction.Value;
             ExtractionError = null;
             State = PeaControllerState.Extracted;
         }
         else
         {
             Model = null;
-            ExtractionError = result.Error;
+            ExtractionError = loaded.Extraction.Error;
             State = PeaControllerState.Idle;
         }
-
-        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Drops the loaded document and returns to <see cref="PeaControllerState.Idle"/>.</summary>
@@ -198,6 +266,8 @@ public sealed class PeaController : IAsyncDisposable
         Disarm();
         Model = null;
         ExtractionError = null;
+        VersionInfo = null;
+        ForcedVersion = null;
         ConnectionError = null;
         NodeResolution = null;
         _accumulators.Clear();
@@ -237,7 +307,8 @@ public sealed class PeaController : IAsyncDisposable
         var result = await writer.WriteAsync(_document!, elementId, endpointUrl, ct);
         _lastWrittenEndpointUrl = endpointUrl;
 
-        var extraction = MtpModelExtractor.Extract(_document!, Mtp11Profile.Instance);
+        // Re-read as the version in use, so a forced version survives the write.
+        var extraction = MtpLoader.Load(_document!, ForcedVersion).Extraction;
         if (extraction.IsOk) Model = extraction.Value;
 
         Changed?.Invoke(this, EventArgs.Empty);

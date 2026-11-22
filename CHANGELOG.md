@@ -13,12 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the manifest declaration (exact whitelist: `VDI/VDE/NAMUR 2658-1:Manifest` 1.1.0,
   `ModuleTypePackage:Manifest.Base` 2.0.0), inferred from the aspect structure when nothing is declared,
   or forced by the user. Any other declared version or manifest identifier is refused with a reason and
-  can never be forced. Not wired into extraction or the panel yet.
+  can never be forced.
 - Test fixtures: the paired TIA Portal Bohrmodul export as MTP 1.1 and MTP 2.0 (`TiaBohrmodul_Mtp11`,
   `TiaBohrmodul_Mtp20`, `.aml` and `.mtp`), and four synthetic version-detection fixtures.
 - `MtpLoader` (Core): the single entry point that detects the version, picks its profile and extracts.
-  The result carries the `MtpVersionInfo` on success and on refusal; `PeaModel` gains `Version`. A
-  recognised MTP 2.0 file fails with a reason until the 2.0 profile exists. Not called by the panel yet.
+  The result carries the `MtpVersionInfo` on success and on refusal; `PeaModel` gains `Version`.
 - Node-ID kind fallback (`NodeKindResolver`, Core): an OPC UA item's `Identifier` with no derived
   node-ID attribute type, or only the base `OPCUABaseNodeIDType`, now takes its kind from
   `AttributeDataType` (`xs:string` → String, `xs:ID` → Guid, `xs:base64Binary` → Opaque, integer types →
@@ -28,8 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DataAssemblySet` / `ServerAssemblySet` aspect references, matching the hierarchy by ID; write permission
   comes from `AccessInfo` in the DataAssembly class library, walking the base-class chain. A variable with
   no `AccessInfo` is read-only and warned about. The TIA Portal 2.0 export extracts in full (1 service,
-  1 procedure, 42 service nodes, endpoint). `MtpLoader` now reads 2.0 files instead of refusing them; the
-  panel still reads every file as 1.1 until `PeaController` calls `MtpLoader` (MTP-CTL-06).
+  1 procedure, 42 service nodes, endpoint). `MtpLoader` now reads 2.0 files instead of refusing them.
+- `PeaController` version state (Core): `VersionInfo` (kept on success and on refusal), `ForceVersion(version)`
+  to re-read the loaded document as another version or back on automatic (`null`) — refused while a
+  connection is live or being made, and on a file that declares an unsupported version — `ForcedVersion`,
+  reset to automatic on every load and never persisted, and a `VersionRefused` event raised once per load of
+  an MTP whose version is refused. No UI uses the override or the event yet (MTP-CTL-07).
 - MTP 2.0 conformance findings, each citing its clause of the V2.0.0 release: a broken `ServiceSet` /
   `DataAssemblySet` / `ServerAssemblySet` link (Part 1 §11.2); elements declared against an MTP 1.1
   library — `MTPDataObjectSUCLib` (Part 3 §8.6.2), `MTPCommunicationSUCLib` (Part 5 §8.4.2),
@@ -45,6 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An explicit node-ID attribute type is matched on its last path segment, so the MTP 2.0 library's
   `MTPServerAssemblyATLib/OPCUABaseNodeIDType/OPCUA*NodeIDType` resolves as well as the 1.1 one.
   `MtpProfile.NodeIdTypeLibPrefix` is removed — nothing reads it any more.
+- The panel reads every document through `MtpLoader`: an MTP 2.0 file now loads with the 2.0 profile instead
+  of coming out empty, and a file declaring an unsupported version (e.g. `Manifest.Base` 2.1.0) is refused
+  with its reason in the panel's error line instead of being read as 1.1. An endpoint write re-reads the
+  document as the version in use.
 - `MtpProfile.ResolveAccess` returns `byte?`; null (nothing declared) becomes access 0 plus one warning per
   service or procedure. `Mtp11Profile` never returns null. `MtpLoader.ProfileFor(version)` is public.
 
