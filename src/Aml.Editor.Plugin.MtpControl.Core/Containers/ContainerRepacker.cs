@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Engine.CAEX;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Containers;
 
@@ -121,7 +122,8 @@ public sealed class ContainerRepacker : IContainerRepacker
 
         if (expectedEndpointUrl is null) return;
 
-        var candidates = EndpointResolver.Resolve(document);
+        // Verifies with the MTP 1.1 profile, as before profiles existed; MTP-CTL-05 covers 2.0 containers.
+        var candidates = EndpointResolver.Resolve(document, Mtp11Profile.Instance);
         if (!candidates.Any(c => c.Url == expectedEndpointUrl))
             throw new RepackException(
                 $"The repacked container's manifest does not declare the expected endpoint '{expectedEndpointUrl}'.");

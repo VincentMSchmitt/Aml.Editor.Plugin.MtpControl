@@ -4,6 +4,7 @@ using System.Text;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Engine.CAEX;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -18,7 +19,7 @@ public class ProcedureHealthViewTests
     [Fact]
     public void Every_procedure_in_DrillingModule_resolves_its_WQC_node()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule());
+        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
 
         var procedures = result.Value!.Services.SelectMany(s => s.Procedures).ToList();
@@ -31,7 +32,7 @@ public class ProcedureHealthViewTests
     [Fact]
     public void StampingModules_single_procedure_resolves_its_WQC_node()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule());
+        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule(), Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
 
         var procedure = Assert.Single(result.Value!.Services.Single().Procedures);
@@ -62,7 +63,7 @@ public class ProcedureHealthViewTests
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(mutated));
         var document = CAEXDocument.LoadFromStream(stream);
 
-        var result = MtpModelExtractor.Extract(document);
+        var result = MtpModelExtractor.Extract(document, Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
 
         var procedure = Assert.Single(result.Value!.Services.Single().Procedures);

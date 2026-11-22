@@ -2,6 +2,7 @@ using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Opc.Ua;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
@@ -21,7 +22,7 @@ public class RetryScheduleTests
         Subscription: SubscriptionOptions.Default,
         Pki: PkiPaths.Default);
 
-    private static PeaModel Model() => MtpModelExtractor.Extract(FixtureLoader.StampingModule()).Value!;
+    private static PeaModel Model() => MtpModelExtractor.Extract(FixtureLoader.StampingModule(), Mtp11Profile.Instance).Value!;
 
     [Fact]
     public async Task An_unreachable_endpoint_ends_faulted_after_exhausting_its_attempts()

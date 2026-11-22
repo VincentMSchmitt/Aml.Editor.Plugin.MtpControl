@@ -1,6 +1,7 @@
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -23,7 +24,7 @@ public class EndpointWriterTests
             document, DrillingModuleOpcUaServerElementId, "opc.tcp://new-host:4840", CancellationToken.None);
 
         Assert.Equal(EndpointWriteOutcome.Applied, result.Outcome);
-        var candidates = EndpointResolver.Resolve(document);
+        var candidates = EndpointResolver.Resolve(document, Mtp11Profile.Instance);
         Assert.Equal("opc.tcp://new-host:4840", Assert.Single(candidates).Url);
     }
 
@@ -68,7 +69,7 @@ public class EndpointWriterTests
             document, DrillingModuleOpcUaServerElementId, "opc.tcp://new-host:4840", CancellationToken.None);
 
         Assert.Equal(EndpointWriteOutcome.AppliedContainerOutOfDate, result.Outcome);
-        var candidates = EndpointResolver.Resolve(document);
+        var candidates = EndpointResolver.Resolve(document, Mtp11Profile.Instance);
         Assert.Equal("opc.tcp://new-host:4840", Assert.Single(candidates).Url);
     }
 

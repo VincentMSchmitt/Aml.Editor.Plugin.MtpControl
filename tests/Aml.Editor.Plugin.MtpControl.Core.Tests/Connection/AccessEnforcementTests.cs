@@ -1,6 +1,7 @@
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
@@ -22,7 +23,7 @@ public class AccessEnforcementTests
     [Fact]
     public void Every_operator_writable_variable_in_the_fixture_is_writable()
     {
-        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance).Value!;
         string[] writable = ["CommandOp", "ProcedureOp", "StateOpOp", "StateAutOp", "SrcIntOp", "SrcExtOp"];
 
         foreach (var service in model.Services)
@@ -35,7 +36,7 @@ public class AccessEnforcementTests
     [Fact]
     public void Every_read_only_indicator_in_the_fixture_is_not_writable()
     {
-        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance).Value!;
         string[] readOnly = ["StateCur", "CommandEn", "ProcedureCur", "ProcedureReq", "WQC", "StateChannel"];
 
         foreach (var service in model.Services)

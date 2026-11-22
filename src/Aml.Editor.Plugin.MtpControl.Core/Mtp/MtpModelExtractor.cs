@@ -1,4 +1,5 @@
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 using Aml.Engine.CAEX;
 using Aml.Engine.CAEX.Extensions;
 
@@ -11,38 +12,27 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Mtp;
 /// GUID reference links — never by document position and never by display name. This is what makes
 /// the parser vendor-neutral: a module that nests its aspects differently still resolves, and one
 /// that renames its hierarchies still resolves.
+///
+/// Everything version-specific comes from the <see cref="MtpProfile"/> passed in: the class paths, and the
+/// three steps <see cref="MtpProfile.LocateDataAssemblies"/>, <see cref="MtpProfile.LocateServers"/> (through
+/// <see cref="EndpointResolver"/>) and <see cref="MtpProfile.ResolveAccess"/>. The plugin reaches this through
+/// <see cref="MtpLoader"/>, which picks the profile.
 /// </summary>
 public static class MtpModelExtractor
 {
-    private const string ModuleTypePackageSuc = "MTPSUCLib/ModuleTypePackage";
-    private const string ServiceSetSuc = "MTPServiceSUCLib/ServiceSet";
-    private const string ServiceSuc = "MTPServiceSUCLib/Service";
-    private const string ProcedureSuc = "MTPServiceSUCLib/Service/Procedure";
-    private const string AspectSetReferenceClass = "MTPICLib/AspectSetReference";
-    private const string ServiceControlSuc =
-        "MTPDataObjectSUCLib/DataAssembly/ServiceElement/ServiceControl";
-    private const string ProcedureHealthViewSuc =
-        "MTPDataObjectSUCLib/DataAssembly/ServiceElement/ProcedureHealthView";
-    private const string OpcUaItemClass = "MTPCommunicationICLib/DataItem/OPCUAItem";
-    private const string IdLinkAttributeType = "IDLinkAttributeType";
-
-    private const string StringNodeIdType = "MTPCommunicationATLib/OPCUAStringNodeIDType";
-    private const string NumericNodeIdType = "MTPCommunicationATLib/OPCUANumericNodeIDType";
-    private const string GuidNodeIdType = "MTPCommunicationATLib/OPCUAGuidNodeIDType";
-    private const string OpaqueNodeIdType = "MTPCommunicationATLib/OPCUAOpaqueNodeIDType";
-
     /// <summary>Extracts the PEA model — services, procedures, nodes and endpoints — from a document.</summary>
     /// <param name="document">The MTP document to read.</param>
+    /// <param name="profile">The version profile to read it with.</param>
     /// <returns>
     /// The model, or a failure describing why nothing usable could be read. Per-service problems
     /// degrade that service and land in the model's warnings rather than failing the whole extract.
     /// </returns>
-    public static ExtractionResult<PeaModel> Extract(CAEXDocument document)
+    public static ExtractionResult<PeaModel> Extract(CAEXDocument document, MtpProfile profile)
     {
         ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(profile);
 
-        var moduleTypePackage = AllInternalElements(document)
-            .FirstOrDefault(e => e.RefBaseSystemUnitPath == ModuleTypePackageSuc);
+        var moduleTypePackage = FindModuleTypePackage(document);
 
         if (moduleTypePackage is null)
         {
@@ -51,9 +41,9 @@ public static class MtpModelExtractor
         }
 
         var warnings = new List<string>();
-        warnings.AddRange(ConformanceChecker.Check(document));
-        var services = ExtractServices(document, moduleTypePackage, warnings);
-        var endpoints = EndpointResolver.Resolve(document);
+        warnings.AddRange(ConformanceChecker.Check(document, profile));
+        var services = ExtractServices(document, moduleTypePackage, profile, warnings);
+        var endpoints = EndpointResolver.Resolve(document, profile);
 
         return ExtractionResult<PeaModel>.Ok(new PeaModel(
             ModuleName: moduleTypePackage.Name,
@@ -63,15 +53,15 @@ public static class MtpModelExtractor
     }
 
     private static IReadOnlyList<ServiceModel> ExtractServices(
-        CAEXDocument document, InternalElementType moduleTypePackage, List<string> warnings)
+        CAEXDocument document, InternalElementType moduleTypePackage, MtpProfile profile, List<string> warnings)
     {
         var serviceSet = moduleTypePackage.InternalElement
-            .FirstOrDefault(e => e.RefBaseSystemUnitPath == ServiceSetSuc);
+            .FirstOrDefault(e => e.RefBaseSystemUnitPath == MtpProfile.ServiceSetSuc);
 
         if (serviceSet is null) return [];
 
         var aspectId = serviceSet.ExternalInterface
-            .FirstOrDefault(i => i.RefBaseClassPath == AspectSetReferenceClass)
+            .FirstOrDefault(i => i.RefBaseClassPath == MtpProfile.AspectSetReferenceClass)
             ?.Attribute["AspectRef"]?.Value;
 
         if (string.IsNullOrWhiteSpace(aspectId)) return [];
@@ -83,19 +73,24 @@ public static class MtpModelExtractor
 
         if (hierarchy is null) return [];
 
-        return BuildServices(document, hierarchy, warnings);
+        return BuildServices(document, moduleTypePackage, hierarchy, profile, warnings);
     }
 
     private static IReadOnlyList<ServiceModel> BuildServices(
-        CAEXDocument document, InstanceHierarchyType hierarchy, List<string> warnings)
+        CAEXDocument document,
+        InternalElementType moduleTypePackage,
+        InstanceHierarchyType hierarchy,
+        MtpProfile profile,
+        List<string> warnings)
     {
-        var instancesByRefId = FindServiceInstances(document);
-        var healthViewsByRefId = FindProcedureHealthViews(document);
-        var itemsById = FindOpcUaItems(document);
+        var dataAssemblies = profile.LocateDataAssemblies(document, moduleTypePackage).ToList();
+        var instancesByRefId = IndexByRefId(dataAssemblies, profile.ServiceControlSuc);
+        var healthViewsByRefId = IndexByRefId(dataAssemblies, profile.ProcedureHealthViewSuc);
+        var itemsById = FindOpcUaItems(document, profile);
 
         return hierarchy
             .Descendants<InternalElementType>()
-            .Where(e => e.RefBaseSystemUnitPath == ServiceSuc)
+            .Where(e => e.RefBaseSystemUnitPath == MtpProfile.ServiceSuc)
             .Select(service =>
             {
                 var serviceName = service.Name ?? string.Empty;
@@ -116,27 +111,29 @@ public static class MtpModelExtractor
                     TagName: instance?.Attribute["TagName"]?.Value,
                     TagDescription: instance?.Attribute["TagDescription"]?.Value,
                     Procedures: service.InternalElement
-                        .Where(p => p.RefBaseSystemUnitPath == ProcedureSuc)
-                        .Select(p => ToProcedureModel(p, serviceName, healthViewsByRefId, itemsById, warnings))
+                        .Where(p => p.RefBaseSystemUnitPath == MtpProfile.ProcedureSuc)
+                        .Select(p => ToProcedureModel(p, serviceName, healthViewsByRefId, itemsById, profile, warnings))
                         .ToList(),
                     Nodes: instance is null
                         ? new Dictionary<string, NodeRef>()
-                        : ResolveNodes($"Service '{serviceName}'", instance, itemsById, warnings));
+                        : ResolveNodes($"Service '{serviceName}'", instance, itemsById, profile, warnings));
             })
             .ToList();
     }
 
     /// <summary>
-    /// Service instances keyed by the RefID they share with their service. The link is by
-    /// attribute VALUE equality, not by element ID and not by name.
+    /// DataAssembly instances of class <paramref name="classPath"/>, keyed by the RefID they share with the
+    /// service or procedure they belong to. The link is by attribute VALUE equality, not by element ID and
+    /// not by name; procedures use the same convention one level down, via their health view (spec §7.2).
     /// </summary>
-    private static Dictionary<string, InternalElementType> FindServiceInstances(CAEXDocument document)
+    private static Dictionary<string, InternalElementType> IndexByRefId(
+        IEnumerable<InternalElementType> dataAssemblies, string classPath)
     {
         var instances = new Dictionary<string, InternalElementType>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var element in AllInternalElements(document))
+        foreach (var element in dataAssemblies)
         {
-            if (element.RefBaseSystemUnitPath != ServiceControlSuc) continue;
+            if (element.RefBaseSystemUnitPath != classPath) continue;
 
             var refId = element.Attribute["RefID"]?.Value;
             if (!string.IsNullOrWhiteSpace(refId)) instances[refId] = element;
@@ -145,26 +142,7 @@ public static class MtpModelExtractor
         return instances;
     }
 
-    /// <summary>
-    /// Per-procedure health views keyed by the RefID they share with their procedure — the same
-    /// join convention as <see cref="FindServiceInstances"/>, applied one level down (spec §7.2).
-    /// </summary>
-    private static Dictionary<string, InternalElementType> FindProcedureHealthViews(CAEXDocument document)
-    {
-        var views = new Dictionary<string, InternalElementType>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var element in AllInternalElements(document))
-        {
-            if (element.RefBaseSystemUnitPath != ProcedureHealthViewSuc) continue;
-
-            var refId = element.Attribute["RefID"]?.Value;
-            if (!string.IsNullOrWhiteSpace(refId)) views[refId] = element;
-        }
-
-        return views;
-    }
-
-    private static Dictionary<string, ExternalInterfaceType> FindOpcUaItems(CAEXDocument document)
+    private static Dictionary<string, ExternalInterfaceType> FindOpcUaItems(CAEXDocument document, MtpProfile profile)
     {
         var items = new Dictionary<string, ExternalInterfaceType>(StringComparer.OrdinalIgnoreCase);
 
@@ -172,7 +150,7 @@ public static class MtpModelExtractor
         {
             foreach (var item in element.ExternalInterface)
             {
-                if (item.RefBaseClassPath != OpcUaItemClass) continue;
+                if (item.RefBaseClassPath != profile.OpcUaItemClass) continue;
                 if (!string.IsNullOrWhiteSpace(item.ID)) items[item.ID] = item;
             }
         }
@@ -191,6 +169,7 @@ public static class MtpModelExtractor
         string ownerLabel,
         InternalElementType instance,
         IReadOnlyDictionary<string, ExternalInterfaceType> itemsById,
+        MtpProfile profile,
         List<string> warnings)
     {
         var nodes = new Dictionary<string, NodeRef>(StringComparer.Ordinal);
@@ -198,7 +177,7 @@ public static class MtpModelExtractor
         foreach (var attribute in instance.Attribute)
         {
             var refType = attribute.RefAttributeType;
-            if (refType is null || !refType.EndsWith(IdLinkAttributeType, StringComparison.Ordinal))
+            if (refType is null || !refType.EndsWith(MtpProfile.IdLinkAttributeType, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -229,8 +208,8 @@ public static class MtpModelExtractor
                 continue;
             }
 
-            _ = byte.TryParse(item.Attribute["Access"]?.Value, out var access);
-            var kind = ToNodeIdKind(identifierAttribute?.RefAttributeType);
+            var access = profile.ResolveAccess(item, instance, attribute);
+            var kind = ToNodeIdKind(identifierAttribute?.RefAttributeType, profile.NodeIdTypeLibPrefix);
 
             nodes[variableName] = new NodeRef(ns, identifier, access, kind);
         }
@@ -244,14 +223,28 @@ public static class MtpModelExtractor
     /// defaulted to <see cref="NodeIdKind.String"/>, because silently guessing the encoding is the
     /// failure this type exists to prevent.
     /// </summary>
-    private static NodeIdKind ToNodeIdKind(string? identifierRefAttributeType) => identifierRefAttributeType switch
+    private static NodeIdKind ToNodeIdKind(string? identifierRefAttributeType, string libraryPrefix)
     {
-        StringNodeIdType => NodeIdKind.String,
-        NumericNodeIdType => NodeIdKind.Numeric,
-        GuidNodeIdType => NodeIdKind.Guid,
-        OpaqueNodeIdType => NodeIdKind.Opaque,
-        _ => NodeIdKind.Unknown
-    };
+        if (identifierRefAttributeType is null) return NodeIdKind.Unknown;
+
+        var prefix = libraryPrefix + "/";
+        if (!identifierRefAttributeType.StartsWith(prefix, StringComparison.Ordinal)) return NodeIdKind.Unknown;
+
+        return identifierRefAttributeType[prefix.Length..] switch
+        {
+            "OPCUAStringNodeIDType" => NodeIdKind.String,
+            "OPCUANumericNodeIDType" => NodeIdKind.Numeric,
+            "OPCUAGuidNodeIDType" => NodeIdKind.Guid,
+            "OPCUAOpaqueNodeIDType" => NodeIdKind.Opaque,
+            _ => NodeIdKind.Unknown
+        };
+    }
+
+    /// <summary>The module's root element, wherever it sits.</summary>
+    /// <param name="document">The document to search.</param>
+    /// <returns>The first <see cref="MtpProfile.ModuleTypePackageSuc"/> element, or null when there is none.</returns>
+    internal static InternalElementType? FindModuleTypePackage(CAEXDocument document) =>
+        AllInternalElements(document).FirstOrDefault(e => e.RefBaseSystemUnitPath == MtpProfile.ModuleTypePackageSuc);
 
     /// <summary>
     /// Every InternalElement in the document, at any depth. `CAEXDocument.FindAll&lt;T&gt;()` does not
@@ -266,6 +259,7 @@ public static class MtpModelExtractor
         string serviceName,
         IReadOnlyDictionary<string, InternalElementType> healthViewsByRefId,
         IReadOnlyDictionary<string, ExternalInterfaceType> itemsById,
+        MtpProfile profile,
         List<string> warnings)
     {
         var procedureName = element.Name ?? string.Empty;
@@ -300,6 +294,6 @@ public static class MtpModelExtractor
             Nodes: healthView is null
                 ? new Dictionary<string, NodeRef>()
                 : ResolveNodes(
-                    $"Service '{serviceName}', procedure '{procedureName}'", healthView, itemsById, warnings));
+                    $"Service '{serviceName}', procedure '{procedureName}'", healthView, itemsById, profile, warnings));
     }
 }

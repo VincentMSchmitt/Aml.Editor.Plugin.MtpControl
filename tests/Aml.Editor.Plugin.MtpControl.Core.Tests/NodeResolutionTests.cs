@@ -1,5 +1,6 @@
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -7,7 +8,7 @@ public class NodeResolutionTests
 {
     private static ServiceModel MoveX()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule());
+        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
         return result.Value!.Services.Single(s => s.ElementName == "MTP_GVL_MoveX_Axis");
     }
@@ -48,7 +49,7 @@ public class NodeResolutionTests
     {
         // The two real fixtures genuinely disagree on this, which is why NodeRef.Namespace is a
         // raw string resolved at connect time rather than an int parsed here.
-        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule());
+        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule(), Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
 
         var stateCur = result.Value!.Services.Single().Nodes["StateCur"];
@@ -84,7 +85,7 @@ public class NodeResolutionTests
     [Fact]
     public void Every_service_in_DrillingModule_resolves_its_state_and_command_nodes()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule());
+        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
 
         Assert.All(result.Value!.Services, service =>
@@ -102,7 +103,7 @@ public class NodeResolutionTests
     [Fact]
     public void DrillingModule_nodes_carry_the_String_NodeId_kind()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule());
+        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
 
         Assert.NotEmpty(result.Value!.Services);
@@ -116,7 +117,7 @@ public class NodeResolutionTests
     [Fact]
     public void StampingModule_nodes_carry_the_String_NodeId_kind()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule());
+        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule(), Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
 
         var service = Assert.Single(result.Value!.Services);

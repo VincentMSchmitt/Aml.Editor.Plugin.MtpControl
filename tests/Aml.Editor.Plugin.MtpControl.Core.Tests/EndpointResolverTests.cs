@@ -4,6 +4,7 @@ using System.Text;
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Engine.CAEX;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -12,7 +13,7 @@ public class EndpointResolverTests
     [Fact]
     public void Resolves_the_declared_endpoint_from_DrillingModule()
     {
-        var candidates = EndpointResolver.Resolve(FixtureLoader.DrillingModule());
+        var candidates = EndpointResolver.Resolve(FixtureLoader.DrillingModule(), Mtp11Profile.Instance);
 
         var only = Assert.Single(candidates);
         Assert.Equal("opc.tcp://localhost:4840", only.Url);
@@ -23,7 +24,7 @@ public class EndpointResolverTests
     [Fact]
     public void Resolves_the_declared_endpoint_from_StampingModule()
     {
-        var candidates = EndpointResolver.Resolve(FixtureLoader.StampingModule());
+        var candidates = EndpointResolver.Resolve(FixtureLoader.StampingModule(), Mtp11Profile.Instance);
 
         var only = Assert.Single(candidates);
         Assert.Equal("opc.tcp://192.168.2.20:4840", only.Url);
@@ -37,7 +38,7 @@ public class EndpointResolverTests
         var empty = CAEXDocument.New_CAEXDocument();
         empty.CAEXFile.InstanceHierarchy.Append("ModuleTypePackage");
 
-        Assert.Empty(EndpointResolver.Resolve(empty));
+        Assert.Empty(EndpointResolver.Resolve(empty, Mtp11Profile.Instance));
     }
 
     /// <summary>
@@ -73,7 +74,7 @@ public class EndpointResolverTests
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(mutated));
         var document = CAEXDocument.LoadFromStream(stream);
 
-        var candidates = EndpointResolver.Resolve(document);
+        var candidates = EndpointResolver.Resolve(document, Mtp11Profile.Instance);
 
         Assert.Equal(2, candidates.Count);
         Assert.Contains(candidates, c => c.Url == "opc.tcp://192.168.2.20:4840");

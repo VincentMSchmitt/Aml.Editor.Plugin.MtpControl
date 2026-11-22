@@ -3,6 +3,7 @@ using Aml.Editor.Plugin.MtpControl.Core.Containers;
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Engine.CAEX;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -64,7 +65,7 @@ public class ContainerRepackerTests
 
             var reopenedManifest = new MtpContainerReader().ExtractEmbeddedAml(containerPath);
             var reopenedDocument = CAEXDocument.LoadFromFile(reopenedManifest);
-            var candidates = EndpointResolver.Resolve(reopenedDocument);
+            var candidates = EndpointResolver.Resolve(reopenedDocument, Mtp11Profile.Instance);
             Assert.Equal("opc.tcp://repacked-host:4840", Assert.Single(candidates).Url);
         }
         finally
@@ -166,7 +167,7 @@ public class ContainerRepackerTests
 
             // The edit really did reach the container even though nothing asserted the URL.
             var reopened = new MtpContainerReader().ExtractEmbeddedAml(containerPath);
-            var candidates = EndpointResolver.Resolve(CAEXDocument.LoadFromFile(reopened));
+            var candidates = EndpointResolver.Resolve(CAEXDocument.LoadFromFile(reopened), Mtp11Profile.Instance);
             Assert.Equal("opc.tcp://unverified-host:4840", Assert.Single(candidates).Url);
         }
         finally

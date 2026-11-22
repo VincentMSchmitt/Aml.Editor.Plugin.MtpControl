@@ -1,6 +1,7 @@
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -29,7 +30,7 @@ public class ExtractionMatrixTests
     public void Extraction_matches_the_measured_shape(
         string file, int services, int procedures, int nodes, string endpoints)
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.Load(file));
+        var result = MtpModelExtractor.Extract(FixtureLoader.Load(file), Mtp11Profile.Instance);
 
         Assert.True(result.IsOk, $"{file}: {result.Error}");
         var model = result.Value!;
@@ -47,7 +48,7 @@ public class ExtractionMatrixTests
     {
         _ = services; _ = procedures; _ = nodes; _ = endpoints;
 
-        var result = MtpModelExtractor.Extract(FixtureLoader.Load(file));
+        var result = MtpModelExtractor.Extract(FixtureLoader.Load(file), Mtp11Profile.Instance);
 
         Assert.True(result.IsOk, $"{file}: {result.Error}");
         Assert.False(string.IsNullOrWhiteSpace(result.Value!.ModuleName), $"{file} has no module name");
@@ -65,7 +66,7 @@ public class ExtractionMatrixTests
     {
         _ = services; _ = procedures; _ = nodes; _ = endpoints;
 
-        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file)).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), Mtp11Profile.Instance).Value!;
 
         foreach (var service in model.Services)
         {
@@ -81,7 +82,7 @@ public class ExtractionMatrixTests
     {
         _ = procedures; _ = nodes; _ = endpoints;
 
-        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file)).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), Mtp11Profile.Instance).Value!;
         var conformance = model.Warnings.Where(w => w.Contains("VDI/VDE/NAMUR 2658")).ToList();
 
         // A file that yields no services MUST say why — that is the whole point of the diagnostic.
@@ -110,7 +111,7 @@ public class ExtractionMatrixTests
 
         foreach (var file in conformant)
         {
-            var model = MtpModelExtractor.Extract(FixtureLoader.Load(file)).Value!;
+            var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), Mtp11Profile.Instance).Value!;
 
             Assert.All(model.Services, service =>
                 Assert.All(required, name =>
@@ -127,7 +128,7 @@ public class ExtractionMatrixTests
             var file = (string)row[0];
             var expected = (string)row[4];
 
-            var candidates = EndpointResolver.Resolve(FixtureLoader.Load(file));
+            var candidates = EndpointResolver.Resolve(FixtureLoader.Load(file), Mtp11Profile.Instance);
 
             Assert.Equal(expected, string.Join(',', candidates.Select(c => c.Url)));
         }

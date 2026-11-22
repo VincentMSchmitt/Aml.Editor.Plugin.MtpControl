@@ -1,6 +1,7 @@
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Engine.CAEX;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -8,7 +9,7 @@ public class ServiceExtractionTests
 {
     private static PeaModel Extract(CAEXDocument document)
     {
-        var result = MtpModelExtractor.Extract(document);
+        var result = MtpModelExtractor.Extract(document, Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
         return result.Value!;
     }
@@ -96,7 +97,7 @@ public class ServiceExtractionTests
     {
         var empty = CAEXDocument.New_CAEXDocument();
 
-        var result = MtpModelExtractor.Extract(empty);
+        var result = MtpModelExtractor.Extract(empty, Mtp11Profile.Instance);
 
         Assert.False(result.IsOk);
         Assert.False(string.IsNullOrWhiteSpace(result.Error));

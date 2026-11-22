@@ -3,6 +3,7 @@ using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Opc.Ua;
 using Opc.Ua.Client;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
@@ -44,7 +45,7 @@ public class LiveConnectionTests
             Pki: PkiPaths.Default);
 
     private static PeaModel DrillingModule() =>
-        MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
+        MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance).Value!;
 
     [LiveServerFact]
     public async Task It_connects_anonymously_with_no_security()

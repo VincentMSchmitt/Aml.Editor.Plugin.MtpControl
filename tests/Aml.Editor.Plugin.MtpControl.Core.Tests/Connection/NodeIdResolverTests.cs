@@ -2,6 +2,7 @@ using Aml.Editor.Plugin.MtpControl.Core.Connection;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Opc.Ua;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
 
@@ -114,7 +115,7 @@ public class NodeIdResolverTests
     [Fact]
     public void ResolveAll_reports_every_node_of_every_service_and_counts_the_kinds()
     {
-        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance).Value!;
 
         var report = NodeIdResolver.ResolveAll(model, Table());
 
@@ -130,7 +131,7 @@ public class NodeIdResolverTests
     [Fact]
     public void ResolveAll_keys_are_stable_and_service_scoped()
     {
-        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
+        var model = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance).Value!;
         var service = model.Services[0];
 
         var report = NodeIdResolver.ResolveAll(model, Table());
@@ -143,8 +144,8 @@ public class NodeIdResolverTests
     {
         // DrillingModule bakes in index 4 on all 447 items; StampingModule names a URI on all 59.
         // Against a table that contains that URI, they must take different branches.
-        var drillingModule = MtpModelExtractor.Extract(FixtureLoader.DrillingModule()).Value!;
-        var stampingModule = MtpModelExtractor.Extract(FixtureLoader.StampingModule()).Value!;
+        var drillingModule = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance).Value!;
+        var stampingModule = MtpModelExtractor.Extract(FixtureLoader.StampingModule(), Mtp11Profile.Instance).Value!;
         var table = new NamespaceTable(
             ["http://opcfoundation.org/UA/", "urn:one", "urn:two", "urn:three",
              "CODESYSSPV3/3S/IecVarAccess_Oliver"]);

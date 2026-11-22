@@ -12,4 +12,11 @@ public sealed record PeaModel(
     string? ModuleName,
     IReadOnlyList<ServiceModel> Services,
     IReadOnlyList<EndpointCandidate> EndpointCandidates,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    /// <summary>
+    /// The version decision this model was read under. Set by <see cref="MtpLoader"/>; null when the model
+    /// came straight from <see cref="MtpModelExtractor.Extract"/> with an explicitly chosen profile.
+    /// </summary>
+    public MtpVersionInfo? Version { get; init; }
+}

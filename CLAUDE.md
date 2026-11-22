@@ -12,8 +12,8 @@ Do not confuse it with its sibling `../Aml.Editor.Plugin.MtpVerification`: that 
 
 Same split as the sibling plugin. Development happens **in WSL**, but the WPF project is Windows-only (`net8.0-windows7.0`) and cannot be built by a Linux `dotnet` SDK.
 
-- `.Core` (`net8.0`) references only `Aml.Engine` and the OPC UA client/configuration packages — genuinely cross-platform, so its build and its whole xUnit suite run in WSL.
-- To build/pack/run the WPF shell, invoke the **Windows** `dotnet.exe` from WSL or hand off to a Windows session.
+- `.Core` (`net8.0`) references only `Aml.Engine` and the OPC UA client/configuration packages — genuinely cross-platform, so its build and its whole xUnit suite *could* run under a Linux SDK.
+- **No Linux `dotnet` is installed in this WSL distro** (checked 2026-11-22: `dotnet: command not found`), so in practice every command below runs through the **Windows** `dotnet.exe` (`/mnt/c/Program Files/dotnet/dotnet.exe`, on the WSL `PATH`), from the repo root with relative paths — e.g. `dotnet.exe test tests/Aml.Editor.Plugin.MtpControl.Core.Tests`. `global.json` pins SDK `10.0.400` (`rollForward: latestFeature`).
 - `git` in this checkout needs `-c safe.directory='*'` when invoked from WSL against the `/mnt/c` mount (dubious-ownership check).
 
 ## Repo Layout
@@ -29,6 +29,8 @@ Core subfolders: `Connection` (OPC UA session, node resolution, trust decision s
 Root-level `LICENSE`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md` carry the standard repository documentation; `docs/known-gaps.md` and `docs/manual-test.md` hold the project-specific record (see below).
 
 ## Build & Test
+
+From WSL, write `dotnet.exe` for `dotnet` (see Environment above).
 
 ```
 dotnet build Aml.Editor.Plugin.MtpControl.sln -c Release
@@ -109,6 +111,8 @@ Temp copies of extracted AML live in a per-process session folder under `%TEMP%\
 ### Model extraction (`Mtp/MtpModelExtractor`, `Mtp/ConformanceChecker`)
 
 Turns a `CAEXDocument` into a `PeaModel { ModuleName, Services[], EndpointCandidates[], Warnings }`. Resolution is by `RefBaseSystemUnitPath` plus GUID reference link, **never** document position: `ModuleTypePackage` → `ServiceSet` → `AspectSetReference` GUID → the `InstanceHierarchy` with that `ID` → `MTPServiceSUCLib/Service` elements; a `ServiceControl` in `CommunicationSet/InstanceList` matches its `Service` when their `RefID` attribute *values* are equal (not by element `ID`, not by name). Variables are `IDLinkAttributeType` attributes pointing at `OPCUAItem` external interfaces carrying `Identifier`, `Namespace` and `Access`. The full verified chain is §3.4 of the main design spec. `Warnings` are degradations, not failures — an unresolvable link still extracts, and the panel renders that service or procedure as present-but-uncontrollable with the reason shown. (They are free text today; `docs/known-gaps.md` flags that a structured reason code is needed before any UI branches on them.)
+
+**Per-version profiles.** Everything version-specific — the class paths, plus the three steps `LocateDataAssemblies`, `LocateServers` and `ResolveAccess` — lives in an `MtpProfile` (`Mtp/Profiles/`); the chain above is shared and asks the profile only at those points. `Mtp11Profile` is the original algorithm moved unchanged, which is why its locate steps still scan the whole document by class path rather than walking `CommunicationSet`. `MtpLoader.Load(document, forced?)` = `MtpVersionDetector` → profile → extract is the intended single entry point; until MTP-CTL-06 `PeaController` (and, until MTP-CTL-05, `ContainerRepacker`) still pass `Mtp11Profile.Instance` directly. The design is the vault note `01 - Projects/MTP Control/MTP Version Support.md`.
 
 `ConformanceChecker` scans independently of the extraction chain, because the most severe deviations break that chain at its first hop. The extractor deliberately does **not** learn vendor dialects — a non-conformant file gets an explanation, not a workaround, which is also what keeps this plugin consistent with MtpVerification's purpose.
 
@@ -216,15 +220,17 @@ The primary knowledge base for this project lives in an Obsidian vault. Read fro
 
 **Vault path:** Windows `C:\Obsidian\Obsidian` (from WSL: `/mnt/c/Obsidian/Obsidian`)
 
-Organised by [PARA](https://fortelabs.com/blog/para/); there is **no** vault-wide root index — each folder is self-indexing. **Start with** `01 - Projects/AMLEditor Plugin - MTP Control/INDEX.md`.
+Organised by [PARA](https://fortelabs.com/blog/para/); there is **no** vault-wide root index — each folder is self-indexing. **Start with** `01 - Projects/MTP Control/MTP Control.md`, the project's folder note.
 
-Project-specific — `01 - Projects/AMLEditor Plugin - MTP Control/`:
+Project-specific — `01 - Projects/MTP Control/`:
 
 | Note | When to read it |
 |---|---|
-| `INDEX.md` | Navigation hub — start here |
+| `MTP Control.md` | Navigation hub — start here |
+| `MTP Version Support.md` | The approved MTP 1.1 / 2.0 design: detection, `MtpProfile`, flair, tests — the spec the `MTP-CTL-*` version tickets implement |
+| `Tickets/` | The project's ticket board (`01 - Tasks.base`), one note per `MTP-CTL-NN` work item with sub-tasks and a dated Log |
 | `MTP Control Plugin Architecture.md` | As-built shape: Core/WPF split, `PeaController`, editor integration, packaging |
-| `MTP Model Extraction.md` | The CAEX traversal chain, conformance rules, what the 16 fixtures actually contain |
+| `MTP Model Extraction.md` | The CAEX traversal chain, conformance rules, what the fixtures contain, the TIA 1.1 node-ID finding |
 | `PEA OPC UA Connection.md` | Session setup, security, certificate trust, namespace resolution, the two failure modes |
 | `Service State Machine Surface.md` | Bound variables, the Blatt 4 command surface, arming and gating |
 | `MTP Endpoint Write-back.md` | The two writers, repack safety rules, where each setting is scoped |
@@ -235,6 +241,7 @@ General AML Editor plugin knowledge — `02 - Areas/AMLEditor/`:
 
 | Note | When to read it |
 |---|---|
+| `AMLEditor.md` | The area's folder note |
 | `AMLEditor Plugin Development Guide.md` | Step-by-step: project setup, NuGet packages, docked view, packaging |
 | `AMLEditor Architecture.md` | Plugin loading (`AssemblyLoadContext`), contract interfaces, editor callbacks |
 | `AMLEditor Plugin Contract Reference.md` | Full interface catalogue, incl. the `IsReactive` callback-gating trap |
@@ -249,8 +256,8 @@ Domain background this plugin leans on more than its sibling does:
 
 | Note | When to read it |
 |---|---|
-| `02 - Areas/OPC UA/OPC UA Fundamentals.md` | Address space, sessions, subscriptions, security — the vocabulary the connection layer uses |
-| `02 - Areas/MTP/MTP Standard Overview.md` | What VDI/VDE/NAMUR 2658 covers, sheet by sheet |
+| `02 - Areas/OPC UA/OPC UA.md` | Address space, sessions, subscriptions, security — the vocabulary the connection layer uses |
+| `02 - Areas/MTP/MTP.md` | What VDI/VDE/NAMUR 2658 covers, sheet by sheet, and the MTP 2.0 specification |
 | `02 - Areas/MTP/MTP and AML Mapping.md` | How MTP constructs are expressed in CAEX — the basis of the extraction chain |
 | `02 - Areas/MTP/MTP Aspects.md` | The aspect model, and which aspects v1 deliberately ignores |
 | `02 - Areas/MTP/PEA POL and S88 Concepts.md` | PEA/POL/S88 vocabulary and the service state model |

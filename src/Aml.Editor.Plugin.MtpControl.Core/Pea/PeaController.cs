@@ -7,6 +7,7 @@ using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
 using Aml.Engine.CAEX;
 using Opc.Ua;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Pea;
 
@@ -164,7 +165,8 @@ public sealed class PeaController : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(document);
         Disarm();
 
-        var result = MtpModelExtractor.Extract(document);
+        // Reads every file as MTP 1.1, as before profiles existed; MTP-CTL-06 switches this to MtpLoader.
+        var result = MtpModelExtractor.Extract(document, Mtp11Profile.Instance);
         _accumulators.Clear();
         _routing.Clear();
         _document = document;
@@ -235,7 +237,7 @@ public sealed class PeaController : IAsyncDisposable
         var result = await writer.WriteAsync(_document!, elementId, endpointUrl, ct);
         _lastWrittenEndpointUrl = endpointUrl;
 
-        var extraction = MtpModelExtractor.Extract(_document!);
+        var extraction = MtpModelExtractor.Extract(_document!, Mtp11Profile.Instance);
         if (extraction.IsOk) Model = extraction.Value;
 
         Changed?.Invoke(this, EventArgs.Empty);

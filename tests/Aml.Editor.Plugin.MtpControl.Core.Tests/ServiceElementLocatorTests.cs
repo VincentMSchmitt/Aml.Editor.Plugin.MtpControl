@@ -1,5 +1,6 @@
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -14,7 +15,7 @@ public class ServiceElementLocatorTests
     public void Finds_the_element_a_service_was_extracted_from()
     {
         var document = FixtureLoader.DrillingModule();
-        var service = MtpModelExtractor.Extract(document).Value!.Services
+        var service = MtpModelExtractor.Extract(document, Mtp11Profile.Instance).Value!.Services
             .Single(s => s.ElementName == "MTP_GVL_MoveX_Axis");
 
         var element = ServiceElementLocator.Find(document, service.ElementId);

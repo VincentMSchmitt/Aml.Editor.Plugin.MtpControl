@@ -4,6 +4,7 @@ using System.Text;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Engine.CAEX;
 using Xunit;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 
@@ -18,7 +19,7 @@ public class WarningsTests
     [Fact]
     public void DrillingModule_extracts_with_no_warnings()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule());
+        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
         Assert.Empty(result.Value!.Warnings);
     }
@@ -26,7 +27,7 @@ public class WarningsTests
     [Fact]
     public void StampingModule_extracts_with_no_warnings()
     {
-        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule());
+        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule(), Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
         Assert.Empty(result.Value!.Warnings);
     }
@@ -56,7 +57,7 @@ public class WarningsTests
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(mutated));
         var document = CAEXDocument.LoadFromStream(stream);
 
-        var result = MtpModelExtractor.Extract(document);
+        var result = MtpModelExtractor.Extract(document, Mtp11Profile.Instance);
         Assert.True(result.IsOk, result.Error);
 
         var warning = Assert.Single(result.Value!.Warnings);

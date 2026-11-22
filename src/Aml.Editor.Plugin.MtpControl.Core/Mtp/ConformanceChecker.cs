@@ -1,3 +1,4 @@
+using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 using Aml.Engine.CAEX;
 using Aml.Engine.CAEX.Extensions;
 
@@ -13,22 +14,26 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Mtp;
 ///
 /// Every check scans the document independently of the extraction chain, because the most severe
 /// deviation breaks that chain at its first hop.
+///
+/// The class paths and the cited standard come from the <see cref="MtpProfile"/>. The rules themselves are
+/// the VDI/VDE/NAMUR 2658 (MTP 1.1) ones; MTP 2.0 rules arrive with <c>Mtp20Profile</c>.
 /// </summary>
 public static class ConformanceChecker
 {
-    private const string Citation = "VDI/VDE/NAMUR 2658";
-
-    private const string ServiceSetSuc = "MTPServiceSUCLib/ServiceSet";
-    private const string AspectSetReferenceClass = "MTPICLib/AspectSetReference";
-    private const string OpcUaItemClass = "MTPCommunicationICLib/DataItem/OPCUAItem";
-    private const string IdLinkAttributeType = "IDLinkAttributeType";
+    private const string ServiceSetSuc = MtpProfile.ServiceSetSuc;
+    private const string AspectSetReferenceClass = MtpProfile.AspectSetReferenceClass;
+    private const string IdLinkAttributeType = MtpProfile.IdLinkAttributeType;
 
     /// <summary>Checks a document against the MTP structure this plugin relies on.</summary>
     /// <param name="document">The document to inspect.</param>
+    /// <param name="profile">The version profile whose class paths and standard apply.</param>
     /// <returns>One message per deviation found; empty when the document is conformant.</returns>
-    public static IReadOnlyList<string> Check(CAEXDocument document)
+    public static IReadOnlyList<string> Check(CAEXDocument document, MtpProfile profile)
     {
         ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(profile);
+
+        var citation = profile.CitedStandard;
 
         var elements = document.CAEXFile.InstanceHierarchy
             .SelectMany(h => h.Descendants<InternalElementType>())
@@ -36,17 +41,17 @@ public static class ConformanceChecker
 
         var findings = new List<string>();
 
-        CheckAspectReference(elements, findings);
-        CheckProcedureClass(elements, findings);
-        CheckServiceControlClass(elements, findings);
-        CheckUntypedLinks(elements, findings);
+        CheckAspectReference(elements, citation, findings);
+        CheckProcedureClass(elements, citation, findings);
+        CheckServiceControlClass(elements, profile, findings);
+        CheckUntypedLinks(elements, profile, findings);
 
         return findings;
     }
 
     /// <summary>Deviation 1 — Blatt 1 §8.3 requires an AspectSetReference carrying AspectRef.</summary>
     private static void CheckAspectReference(
-        IReadOnlyList<InternalElementType> elements, List<string> findings)
+        IReadOnlyList<InternalElementType> elements, string citation, List<string> findings)
     {
         var serviceSet = elements.FirstOrDefault(e => e.RefBaseSystemUnitPath == ServiceSetSuc);
         if (serviceSet is null) return;
@@ -66,14 +71,14 @@ public static class ConformanceChecker
               + "identifying it, and which the standard defines only for attachment references";
 
         findings.Add(
-            $"{Citation} Blatt 1 §8.3: the ServiceSet must carry an {AspectSetReferenceClass} whose "
+            $"{citation} Blatt 1 §8.3: the ServiceSet must carry an {AspectSetReferenceClass} whose "
             + $"AspectRef attribute holds the service hierarchy's ID. This MTP has {found}. "
             + "Consequently no services can be resolved and the panel will be empty.");
     }
 
     /// <summary>Deviation 2 — Blatt 4 Table 30 fixes the Procedure class path.</summary>
     private static void CheckProcedureClass(
-        IReadOnlyList<InternalElementType> elements, List<string> findings)
+        IReadOnlyList<InternalElementType> elements, string citation, List<string> findings)
     {
         foreach (var wrong in new[] { "MTPServiceSUCLib/Procedure", "MTPServiceSUCLib/ServiceProcedure" })
         {
@@ -81,15 +86,15 @@ public static class ConformanceChecker
             if (count == 0) continue;
 
             findings.Add(
-                $"{Citation} Blatt 4 Table 30: procedures must use the system-unit class "
-                + $"'MTPServiceSUCLib/Service/Procedure'. This MTP declares {count} procedure(s) as "
+                $"{citation} Blatt 4 Table 30: procedures must use the system-unit class "
+                + $"'{MtpProfile.ProcedureSuc}'. This MTP declares {count} procedure(s) as "
                 + $"'{wrong}', so none of them are read and procedure selection is unavailable.");
         }
     }
 
     /// <summary>Deviation 3 — Blatt 4 places ServiceControl under ServiceElement.</summary>
     private static void CheckServiceControlClass(
-        IReadOnlyList<InternalElementType> elements, List<string> findings)
+        IReadOnlyList<InternalElementType> elements, MtpProfile profile, List<string> findings)
     {
         const string wrong = "MTPDataObjectSUCLib/DataAssembly/ServiceControl";
 
@@ -97,8 +102,8 @@ public static class ConformanceChecker
         if (count == 0) return;
 
         findings.Add(
-            $"{Citation} Blatt 4 §8.2.2 Table 13: the service control interface must use "
-            + "'MTPDataObjectSUCLib/DataAssembly/ServiceElement/ServiceControl'. This MTP declares "
+            $"{profile.CitedStandard} Blatt 4 §8.2.2 Table 13: the service control interface must use "
+            + $"'{profile.ServiceControlSuc}'. This MTP declares "
             + $"{count} of them as '{wrong}', so no service's variables can be resolved.");
     }
 
@@ -108,11 +113,11 @@ public static class ConformanceChecker
     /// RefAttributeType at all; the extractor cannot infer intent from a bare value.
     /// </summary>
     private static void CheckUntypedLinks(
-        IReadOnlyList<InternalElementType> elements, List<string> findings)
+        IReadOnlyList<InternalElementType> elements, MtpProfile profile, List<string> findings)
     {
         var itemIds = elements
             .SelectMany(e => e.ExternalInterface)
-            .Where(i => i.RefBaseClassPath == OpcUaItemClass)
+            .Where(i => i.RefBaseClassPath == profile.OpcUaItemClass)
             .Select(i => i.ID)
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -128,7 +133,7 @@ public static class ConformanceChecker
         if (untyped == 0) return;
 
         findings.Add(
-            $"{Citation} Blatt 1 Table 7: an ID link must set its RefAttributeType to "
+            $"{profile.CitedStandard} Blatt 1 Table 7: an ID link must set its RefAttributeType to "
             + $"'MTPATLib/IDReferenceType/{IdLinkAttributeType}'. This MTP has {untyped} attribute(s) "
             + "holding an OPC UA item reference with no RefAttributeType, so they cannot be "
             + "distinguished from static values and are not read as node references.");

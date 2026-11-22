@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   can never be forced. Not wired into extraction or the panel yet.
 - Test fixtures: the paired TIA Portal Bohrmodul export as MTP 1.1 and MTP 2.0 (`TiaBohrmodul_Mtp11`,
   `TiaBohrmodul_Mtp20`, `.aml` and `.mtp`), and four synthetic version-detection fixtures.
+- `MtpLoader` (Core): the single entry point that detects the version, picks its profile and extracts.
+  The result carries the `MtpVersionInfo` on success and on refusal; `PeaModel` gains `Version`. A
+  recognised MTP 2.0 file fails with a reason until the 2.0 profile exists. Not called by the panel yet.
+
+### Changed
+
+- Extraction reads through a per-version `MtpProfile` (`Core/Mtp/Profiles/`): `MtpModelExtractor.Extract`,
+  `EndpointResolver.Resolve` and `ConformanceChecker.Check` now take the profile, and `Mtp11Profile` holds
+  the existing MTP 1.1 class paths and steps unchanged. No behaviour change for 1.1 files.
 
 ## [1.0.1] - 2026-08-21
 
