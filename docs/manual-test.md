@@ -494,3 +494,50 @@ under `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Fixtures/`.
     appears at all, and the existing "not an MTP" error line is still shown.
 11. **Themes.** Repeat steps 1, 3 and 5 in light and dark theme: green, amber and red chips are all
     legible (Caution text measures 6.09 light / 7.15 dark on its fill).
+
+## MTP 1.1 and 2.0 against a live TIA PLC (MTP-CTL-08, plugin 1.1.0)
+
+The release gate for version support. Runs in the **real AML Editor** with package **1.1.0**, against
+the TIA Portal Bohrmodul project in a **PLCSIM Advanced** instance (no licence needed in simulation).
+The two containers are `TiaBohrmodul_Mtp11.mtp` and `TiaBohrmodul_Mtp20.mtp` from the test
+fixtures — one TIA project exported twice — so both run against the **same** PLC program.
+
+Setup traps, from the vault note *Siemens TIA Portal*:
+
+- PLCSIM Advanced must be in **TCP/IP Single Adapter** mode on `<Local>`; the instance then answers at
+  `opc.tcp://192.168.0.1:4840` and the PC's virtual adapter needs an address in `192.168.0.0/24`.
+- The OPC Foundation **LDS (`UALDS`)** that TIA installs claims port 4840 on both IPv4 and IPv6. If
+  Connect reaches the LDS instead of the PLC, stop the service for the test.
+- Server security set to **No security** with anonymous access, matching the plugin's defaults, or
+  trust the server certificate through the plugin's prompt.
+
+1. **2.0: load.** Open `TiaBohrmodul_Mtp20.mtp` with **Open MTP file**. Green **MTP 2.0** flair, one
+   service (`LCFL_ServiceShell_DB`), header endpoint `opc.tcp://192.168.0.1:4840`, no red error line.
+2. **2.0: connect and bind.** Connect. The header turns green; every node binds **by URI**
+   (`http://www.siemens.com/simatic-s7-opcua`), none as a baked-in index and none unresolved. A node
+   unresolved with "declares no recognised OPC UA node-ID kind" means the 2.0 node-ID types were not
+   matched.
+3. **2.0: one start/stop cycle.** Arm **Control**, put the service in **Operator** mode, then
+   Start → it settles in **Execute**; Stop → **Stopped**; Reset → **Idle**. Each write must be
+   accepted — a `CommandNotPermittedException` naming access 0 means `AccessInfo` was not found for
+   that variable. Disarm, Disconnect.
+4. **1.1: load.** Open `TiaBohrmodul_Mtp11.mtp`. Green **MTP 1.1** flair, one service, three
+   procedures in the procedure control, same endpoint.
+5. **1.1: connect and bind.** Connect. Every node binds — this export declares no node-ID type on any
+   `Identifier`, so before MTP-CTL-03 all 42 service nodes were rejected. The node-kind conformance
+   warning (Blatt 5.1 Table 33) is extracted but **not shown anywhere in the panel**: `PeaModel.Warnings`
+   is not surfaced yet (`docs/known-gaps.md`). Record that rather than looking for it.
+6. **1.1: one start/stop cycle.** As step 3, on the 1.1 container.
+7. **Force on both files.** Disconnected, force **MTP 1.1** on the 2.0 file and **MTP 2.0** on the 1.1
+   file: each turns amber (`File 2.0 · Using 1.1 (forced)` / `File 1.1 · Using 2.0 (forced)`), shows its
+   service with no live variables and offers no Connect button. Back to **Auto** on each: green again.
+8. **Locked while connected.** Connect on Auto. Clicking or right-clicking the flair opens nothing, the
+   caret is dimmed and the tooltip ends with "Disconnect to change…". Disconnect: the menu works again.
+9. **Refused 1.2.0.** Open `Declared_1_2_0.aml` with **Open MTP file**: exactly one
+   **MTP version not supported** box, red **MTP 1.2 · not supported** flair with no caret, empty red
+   error line.
+10. **Endpoint write-back on the 2.0 container.** On `TiaBohrmodul_Mtp20.mtp`, set a different endpoint in
+    Settings, apply it to the MTP, save: the repack succeeds (before MTP-CTL-05 every 2.0 repack with an
+    endpoint failed verification). Reopen the container: the new endpoint is in the header. Restore it.
+11. Run the flair checklist above (*MTP version flair and refusal info box*) if it has not been run on
+    this build.
