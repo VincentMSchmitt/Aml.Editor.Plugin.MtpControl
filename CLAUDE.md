@@ -264,3 +264,16 @@ Domain background this plugin leans on more than its sibling does:
 | `02 - Areas/MTP/MTP Aspects.md` | The aspect model, and which aspects v1 deliberately ignores |
 | `02 - Areas/MTP/PEA POL and S88 Concepts.md` | PEA/POL/S88 vocabulary and the service state model |
 | `02 - Areas/MTP/Semodia MTP Platform.md` | Background on the sibling plugin's cloud API — not used here |
+
+<!-- team: start -->
+## Agent skills
+
+### Issue tracker
+
+Issues are GitHub issues. See `docs/agents/issue-tracker.md`.
+
+### Team
+
+Code work in MTP Control goes through a team of Claude sessions. Load the `team` skill before you start any.
+If the environment variable `TEAM_ROLE` is `agent`, `spec`, `standards` or `helper`, follow your role instructions instead.
+<!-- team: end -->
