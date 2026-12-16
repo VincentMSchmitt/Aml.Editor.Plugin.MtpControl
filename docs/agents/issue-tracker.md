@@ -1,7 +1,7 @@
 <!-- Written by `team setup`, which overwrites changes made here. -->
 # Issue tracker: GitHub
 
-Issues are the GitHub issues of the project's repository. Read and write them with the `gh` CLI. They belong to MTP Control.
+Issues are the GitHub issues of the project's repository. Read and write them with the `gh` CLI.
 
 ## Conventions
 
