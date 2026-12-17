@@ -6,15 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **`Aml.Editor.Plugin.MtpControl`** — an AutomationML (AML) Editor plugin that connects to a **live** MTP-compliant Process Equipment Assembly (PEA) over **OPC UA** and monitors or operates its services from a docked panel inside the editor.
 
-Do not confuse it with its sibling `../Aml.Editor.Plugin.MtpVerification`: that one validates a container statically against the Semodia cloud REST API. This one talks to a running PLC. Same host, same packaging rules, opposite direction of travel. Local-only git repo — there is no remote.
+Do not confuse it with its sibling `Aml.Editor.Plugin.MtpVerification`: that one validates a container statically against the Semodia cloud REST API. This one talks to a running PLC. Same host, same packaging rules, opposite direction of travel. The repository is on GitHub as `VincentMSchmitt/Aml.Editor.Plugin.MtpControl`.
 
-## Environment: WSL + Windows
+## Environment
 
-Same split as the sibling plugin. Development happens **in WSL**, but the WPF project is Windows-only (`net8.0-windows7.0`) and cannot be built by a Linux `dotnet` SDK.
+Same split as the sibling plugin. The WPF project is Windows-only (`net8.0-windows7.0`): it is built and tested on **Windows**, with the .NET SDK pinned in `global.json` (`10.0.400`, `rollForward: latestFeature`).
 
-- `.Core` (`net8.0`) references only `Aml.Engine` and the OPC UA client/configuration packages — genuinely cross-platform, so its build and its whole xUnit suite *could* run under a Linux SDK.
-- **No Linux `dotnet` is installed in this WSL distro** (checked 2026-11-22: `dotnet: command not found`), so in practice every command below runs through the **Windows** `dotnet.exe` (`/mnt/c/Program Files/dotnet/dotnet.exe`, on the WSL `PATH`), from the repo root with relative paths — e.g. `dotnet.exe test tests/Aml.Editor.Plugin.MtpControl.Core.Tests`. `global.json` pins SDK `10.0.400` (`rollForward: latestFeature`).
-- `git` in this checkout needs `-c safe.directory='*'` when invoked from WSL against the `/mnt/c` mount (dubious-ownership check).
+- `.Core` (`net8.0`) references only `Aml.Engine` and the OPC UA client/configuration packages, and the test project targets `net8.0` as well — both are genuinely cross-platform, so their build and the whole xUnit suite are not tied to Windows.
+- Run every command below from the repo root with relative paths.
 
 ## Repo Layout
 
@@ -30,7 +29,7 @@ Root-level `LICENSE`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md` carry the s
 
 ## Build & Test
 
-From WSL, write `dotnet.exe` for `dotnet` (see Environment above).
+Building the solution or the plugin needs Windows; the test commands also run on other systems (see Environment above).
 
 ```
 dotnet build Aml.Editor.Plugin.MtpControl.sln -c Release
@@ -204,7 +203,7 @@ and `docs/known-gaps.md`), so the section numbers are no longer resolvable anywh
 were deliberately left in place rather than stripped: the surrounding prose still stands on its own,
 and rewriting ~90 citations across 41 files was judged higher-risk churn than the citations themselves.
 The specs survive only outside this repo, in the pre-rewrite bundles at
-`/mnt/c/Dev/AMLEditor-Plugins-baseline-2026-08-17/`.
+`C:\Dev\AMLEditor-Plugins-baseline-2026-08-17\`.
 
 ## Manual Sandbox Testing
 
@@ -220,7 +219,7 @@ For sandbox loading, the AML Editor SDK snapshot lives outside this repo at `../
 
 The primary knowledge base for this project lives in an Obsidian vault. Read from here for domain, architecture and MTP/OPC UA context beyond what is in this file or `docs/`.
 
-**Vault path:** Windows `C:\Obsidian\Obsidian` (from WSL: `/mnt/c/Obsidian/Obsidian`)
+**Vault path:** Windows `C:\Obsidian\Obsidian`
 
 Organised by [PARA](https://fortelabs.com/blog/para/); there is **no** vault-wide root index — each folder is self-indexing. **Start with** `01 - Projects/MTP Control/MTP Control.md`, the project's folder note.
 
