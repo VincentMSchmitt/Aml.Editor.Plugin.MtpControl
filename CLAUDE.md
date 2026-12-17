@@ -202,8 +202,8 @@ implementation. Those documents were retired in the 2026-08-17 repository cleanu
 and `docs/known-gaps.md`), so the section numbers are no longer resolvable anywhere in this repo. They
 were deliberately left in place rather than stripped: the surrounding prose still stands on its own,
 and rewriting ~90 citations across 41 files was judged higher-risk churn than the citations themselves.
-The specs survive only outside this repo, in the pre-rewrite bundles at
-`C:\Dev\AMLEditor-Plugins-baseline-2026-08-17\`.
+The specs survived only outside this repo, in the pre-rewrite bundles
+`AMLEditor-Plugins-baseline-2026-08-17`, which could no longer be found on 2026-12-17.
 
 ## Manual Sandbox Testing
 
@@ -211,7 +211,7 @@ The WPF shell and everything below `IPeaConnection` — real sessions, subscript
 
 Known limitation of the development environment: the free CODESYS symbolic OPC UA server advertises only `None`/`None`, so the `Sign` and `SignAndEncrypt` tests detect this and skip rather than fail. Exercising those modes needs the licensed CODESYS OPC UA Server package.
 
-For sandbox loading, the AML Editor SDK snapshot lives outside this repo at `../References/AML Foundation/Aml.Editor.Plugin.Sdk` — see that folder's `CLAUDE.md` and the sibling plugin's notes on the sandbox host's folder-picker behaviour. Point that picker at `..\Plugins\` (the workspace-level folder) to load this plugin and its sibling together, or at `..\Plugins\Aml.Editor.Plugin.MtpControl\Release\net8.0-windows7.0\` for this one alone — that folder holds the `.nupkg` and the matching DLLs side by side.
+For sandbox loading, the AML Editor SDK snapshot lives outside this repo at `../References/AML Foundation/Aml.Editor.Plugin.Sdk` — see `../References/AML Foundation/CLAUDE.md` and the sibling plugin's notes on the sandbox host's folder-picker behaviour. Point that picker at `..\Plugins\` (the workspace-level folder) to load this plugin and its sibling together, or at `..\Plugins\Aml.Editor.Plugin.MtpControl\Release\net8.0-windows7.0\` for this one alone — that folder holds the `.nupkg` and the matching DLLs side by side.
 
 `docs/known-gaps.md` is the record of deliberately deferred review findings (no trusted-issuer store UI, no `.pfx` password prompt, no reentrancy guard on `ConnectAsync`, `MtpContext.ModuleName` being misleading, and more). Check it before assuming a rough edge is undiscovered.
 
@@ -229,7 +229,7 @@ Project-specific — `01 - Projects/MTP Control/`:
 |---|---|
 | `MTP Control.md` | Navigation hub — start here |
 | `MTP Version Support.md` | The approved MTP 1.1 / 2.0 design: detection, `MtpProfile`, flair, tests — the spec the `MTP-CTL-*` version tickets implement |
-| `Tickets/` | The project's ticket board (`01 - Tasks.base`), one note per `MTP-CTL-NN` work item with sub-tasks and a dated Log |
+| `Issues/` | The project's issue board (`01 - Issues.base`), one note per `MTP-CTL-NN` work item with sub-tasks and a dated Log |
 | `MTP Control Plugin Architecture.md` | As-built shape: Core/WPF split, `PeaController`, editor integration, packaging |
 | `MTP Model Extraction.md` | The CAEX traversal chain, conformance rules, what the fixtures contain, the TIA 1.1 node-ID finding |
 | `PEA OPC UA Connection.md` | Session setup, security, certificate trust, namespace resolution, the two failure modes |
@@ -238,26 +238,26 @@ Project-specific — `01 - Projects/MTP Control/`:
 | `MTP Control Panel and Theming.md` | Panel layout, status brushes, the colour/contrast system |
 | `MTP Control Testing and Gaps.md` | Build split, the xUnit suite, fixture coverage, accepted risks |
 
-General AML Editor plugin knowledge — `02 - Areas/AMLEditor/`:
+General AML Editor plugin knowledge — `02 - Areas/AML/Editor Plugins/`:
 
 | Note | When to read it |
 |---|---|
-| `AMLEditor.md` | The area's folder note |
-| `AMLEditor Plugin Development Guide.md` | Step-by-step: project setup, NuGet packages, docked view, packaging |
-| `AMLEditor Architecture.md` | Plugin loading (`AssemblyLoadContext`), contract interfaces, editor callbacks |
-| `AMLEditor Plugin Contract Reference.md` | Full interface catalogue, incl. the `IsReactive` callback-gating trap |
-| `AMLEditor Plugin Integration Patterns.md` | Docked / toolbar / multi-view / reactive patterns |
-| `AMLEditor Plugin Dev Environment.md` | The *general* plugin toolchain (vs. this repo's own build split above) |
-| `AMLEditor Plugin Testing.md` | Sandbox-based testing approach |
-| `AMLEditor UI Design Language.md` | WPF/MahApps/Aml.Skins theming and XAML conventions |
-| `AMLEditor SDK Examples.md` | The V8 example projects to copy from |
-| `Aml Toolkit and Skins.md` | The shared toolkit/skin resources the host exposes |
+| `Editor Plugins.md` | The sub-area's index note |
+| `Building/AMLEditor Plugin Development Guide.md` | Step-by-step: project setup, NuGet packages, docked view, packaging |
+| `Host/AMLEditor Architecture.md` | Plugin loading (`AssemblyLoadContext`), contract interfaces, editor callbacks |
+| `Host/AMLEditor Plugin Contract Reference.md` | Full interface catalogue, incl. the `IsReactive` callback-gating trap |
+| `Building/AMLEditor Plugin Integration Patterns.md` | Docked / toolbar / multi-view / reactive patterns |
+| `Building/AMLEditor Plugin Dev Environment.md` | The *general* plugin toolchain (vs. this repo's own build split above) |
+| `Building/AMLEditor Plugin Testing.md` | Sandbox-based testing approach |
+| `UI/AMLEditor UI Design Language.md` | WPF/MahApps/Aml.Skins theming and XAML conventions |
+| `Building/AMLEditor SDK Examples.md` | The V8 example projects to copy from |
+| `../Libraries/Aml Toolkit and Skins.md` | The shared toolkit/skin resources the host exposes |
 
 Domain background this plugin leans on more than its sibling does:
 
 | Note | When to read it |
 |---|---|
-| `02 - Areas/OPC UA/OPC UA.md` | Address space, sessions, subscriptions, security — the vocabulary the connection layer uses |
+| `03 - Resources/OPC UA/OPC UA.md` | Address space, sessions, subscriptions, security — the vocabulary the connection layer uses |
 | `02 - Areas/MTP/MTP.md` | What VDI/VDE/NAMUR 2658 covers, sheet by sheet, and the MTP 2.0 specification |
 | `02 - Areas/MTP/MTP and AML Mapping.md` | How MTP constructs are expressed in CAEX — the basis of the extraction chain |
 | `02 - Areas/MTP/MTP Aspects.md` | The aspect model, and which aspects v1 deliberately ignores |

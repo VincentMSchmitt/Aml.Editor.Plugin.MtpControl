@@ -216,5 +216,5 @@ not a gap in this phase's own scope:
 - **`spec §…`/`design spec §…` citations throughout `src/` and `tests/` now point at nothing.** The
   design specs and phase plans those section numbers referred to were deleted in this same cleanup.
   The ~90 citations were deliberately left as-is rather than rewritten — see `CLAUDE.md`'s
-  "`spec §…` citations in source comments" section. The specs survive only outside this repo, in the
-  pre-rewrite bundles at `/mnt/c/Dev/AMLEditor-Plugins-baseline-2026-08-17/`.
+  "`spec §…` citations in source comments" section. The specs survived only outside this repo, in the
+  pre-rewrite bundles `AMLEditor-Plugins-baseline-2026-08-17`, which could no longer be found on 2026-12-17.
