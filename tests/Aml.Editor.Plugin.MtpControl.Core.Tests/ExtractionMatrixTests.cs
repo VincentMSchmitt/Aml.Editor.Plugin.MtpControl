@@ -179,9 +179,7 @@ public class ExtractionMatrixTests
     {
         foreach (var row in Fixtures)
         {
-            var file = (string)row[0];
-            var version = (MtpVersion)row[1];
-            var expected = (string)row[5];
+            var (file, version, _, _, _, expected) = row.Data;
 
             var candidates = EndpointResolver.Resolve(FixtureLoader.Load(file), ProfileFor(version));
 

@@ -72,5 +72,5 @@ documenting each `[Fact]` would add noise. They keep the documentation file swit
 
 ```
 dotnet build src/Aml.Editor.Plugin.MtpControl -c Release
-dotnet test tests/Aml.Editor.Plugin.MtpControl.Core.Tests
+dotnet test --project tests/Aml.Editor.Plugin.MtpControl.Core.Tests
 ```

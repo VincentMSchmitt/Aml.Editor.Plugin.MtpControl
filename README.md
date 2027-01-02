@@ -41,7 +41,7 @@ Point the AML Editor's plugin source directory (Plugin Manager → Settings) at 
 ## Test
 
 ```
-dotnet test tests/Aml.Editor.Plugin.MtpControl.Core.Tests
+dotnet test --project tests/Aml.Editor.Plugin.MtpControl.Core.Tests
 ```
 
 The suite covers `Aml.Editor.Plugin.MtpControl.Core` — MTP extraction, OPC UA node resolution, the PEA controller and state machine, endpoint read/write, settings. A handful of tests require a reachable OPC UA server and are skipped unless `MTPCONTROL_TEST_ENDPOINT` is set; the WPF shell itself has no automated coverage and is exercised through the manual checklist in `docs/manual-test.md`.
