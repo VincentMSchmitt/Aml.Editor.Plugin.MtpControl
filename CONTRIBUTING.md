@@ -1,6 +1,6 @@
 # Contributing
 
-This repository is on GitHub, with no CI. These are the conventions the codebase already follows; keep following them.
+This repository is on GitHub. CI (`.github/workflows/ci.yml`) builds the solution and runs the tests on Windows for every pull request and every push to `main`. These are the conventions the codebase already follows; keep following them.
 
 ## Commit messages
 
