@@ -33,8 +33,8 @@ Building the solution or the plugin needs Windows; the test commands also run on
 
 ```
 dotnet build Aml.Editor.Plugin.MtpControl.sln -c Release
-dotnet test tests/Aml.Editor.Plugin.MtpControl.Core.Tests
-dotnet test tests/Aml.Editor.Plugin.MtpControl.Core.Tests --filter "FullyQualifiedName~PeaController"
+dotnet test --project tests/Aml.Editor.Plugin.MtpControl.Core.Tests
+dotnet test --project tests/Aml.Editor.Plugin.MtpControl.Core.Tests --filter-class "*PeaController*"
 dotnet build src/Aml.Editor.Plugin.MtpControl -c Release   # GeneratePackageOnBuild is on, so this also packs
 ```
 
@@ -44,6 +44,8 @@ reach `Plugins/`, because that folder is what the AML Editor's plugin source dir
 to choose between, and installing the wrong one means testing a build you did not mean to test. There
 is no `Plugins/<Project>/Debug/` folder — if one reappears, a build was run without `-c Release`;
 delete it rather than leaving it for the editor to find.
+
+The tests are on xUnit v3 and run on Microsoft.Testing.Platform, which `global.json` switches on for `dotnet test`. So the project needs `--project`, and VSTest options such as `--filter "FullyQualifiedName~…"` don't work. The tests run one after the other (`TestParallelization.cs`), because Aml.Engine is not thread-safe.
 
 `dotnet pack` on its own does **not** build first, and fails with `NU5026` on a tree that has never been built — build once, then pack.
 
@@ -61,7 +63,7 @@ The reason is the host: the AML Editor's plugin source directory and the sandbox
 
 Because the output now lands outside the repo, nothing here needs a `.gitignore` entry for it. See the packaging rules below for how the path is set and why it is not `$(SolutionDir)`-based.
 
-Live-server tests are skipped unless `MTPCONTROL_TEST_ENDPOINT` names a reachable OPC UA server (`LiveServerFactAttribute`; `MTPCONTROL_TEST_USER`/`MTPCONTROL_TEST_PASSWORD` for the username-identity case). Run `dotnet test tests/Aml.Editor.Plugin.MtpControl.Core.Tests` for the current pass/skip counts rather than trusting a number recorded here — it drifts. The skips are the live-server tests plus the security modes the development soft-PLC cannot offer (see Manual Testing).
+Live-server tests are skipped unless `MTPCONTROL_TEST_ENDPOINT` names a reachable OPC UA server (`LiveServerFactAttribute`; `MTPCONTROL_TEST_USER`/`MTPCONTROL_TEST_PASSWORD` for the username-identity case). Run `dotnet test --project tests/Aml.Editor.Plugin.MtpControl.Core.Tests` for the current pass/skip counts rather than trusting a number recorded here — it drifts. The skips are the live-server tests plus the security modes the development soft-PLC cannot offer (see Manual Testing).
 
 The test project's fixtures live at `tests/Aml.Editor.Plugin.MtpControl.Core.Tests/Fixtures/`: `DrillingModule.aml`/`.mtp` (5 services, 7 procedures, 447 `OPCUAItem` interfaces — the primary fixture, and the one the manual tests run against) and `StampingModule.aml`/`.mtp` (the minimal case). The CAEX module identity inside `DrillingModule` is still `Bohrmodul` — only the file name changed to match the anonymised fixture set. `docs/known-gaps.md` records why the broader sixteen-fixture vendor-dialect regression net that used to sit alongside these two is gone.
 

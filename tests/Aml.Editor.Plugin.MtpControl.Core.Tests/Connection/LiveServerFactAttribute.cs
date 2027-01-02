@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Aml.Editor.Plugin.MtpControl.Core.Tests.Connection;
@@ -18,7 +19,9 @@ public sealed class LiveServerFactAttribute : FactAttribute
 {
     internal const string EndpointVariable = "MTPCONTROL_TEST_ENDPOINT";
 
-    public LiveServerFactAttribute()
+    public LiveServerFactAttribute(
+        [CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (string.IsNullOrWhiteSpace(Endpoint))
             Skip = $"Set {EndpointVariable} (e.g. opc.tcp://127.0.0.1:4840) to run live-server tests.";
