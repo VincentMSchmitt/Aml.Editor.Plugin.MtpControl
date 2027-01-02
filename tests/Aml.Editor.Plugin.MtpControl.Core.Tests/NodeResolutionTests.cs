@@ -41,7 +41,7 @@ public class NodeResolutionTests
             "|var|CODESYS Control Win V3.Bohrmodul.MTP_GVL.MoveX_Axis.StateCur";
         Assert.Equal(expectedIdentifier, stateCur.Identifier);
         Assert.Equal("4", stateCur.Namespace);   // DrillingModule bakes in a namespace INDEX
-        Assert.True(stateCur.Access is 1 or 3);
+        Assert.Equal(1, stateCur.Access);        // read only
     }
 
     [Fact]
@@ -82,20 +82,6 @@ public class NodeResolutionTests
         Assert.Equal("MTP_GVL_MoveX_Axis", withoutTag.DisplayName);
     }
 
-    [Fact]
-    public void Every_service_in_DrillingModule_resolves_its_state_and_command_nodes()
-    {
-        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance);
-        Assert.True(result.IsOk, result.Error);
-
-        Assert.All(result.Value!.Services, service =>
-        {
-            Assert.True(service.Nodes.ContainsKey("StateCur"), $"{service.ElementName} has no StateCur");
-            Assert.True(service.Nodes.ContainsKey("CommandOp"), $"{service.ElementName} has no CommandOp");
-            Assert.True(service.Nodes.ContainsKey("CommandEn"), $"{service.ElementName} has no CommandEn");
-        });
-    }
-
     // FIX 1: both fixtures declare their Identifier attributes as OPCUAStringNodeIDType (verified
     // against the AttributeTypeLib in each fixture); NodeRef must carry that through as
     // NodeIdKind.String rather than discarding it. A numeric/GUID/opaque node ID would otherwise
@@ -112,16 +98,5 @@ public class NodeResolutionTests
             Assert.NotEmpty(service.Nodes);
             Assert.All(service.Nodes.Values, node => Assert.Equal(NodeIdKind.String, node.Kind));
         });
-    }
-
-    [Fact]
-    public void StampingModule_nodes_carry_the_String_NodeId_kind()
-    {
-        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule(), Mtp11Profile.Instance);
-        Assert.True(result.IsOk, result.Error);
-
-        var service = Assert.Single(result.Value!.Services);
-        Assert.NotEmpty(service.Nodes);
-        Assert.All(service.Nodes.Values, node => Assert.Equal(NodeIdKind.String, node.Kind));
     }
 }

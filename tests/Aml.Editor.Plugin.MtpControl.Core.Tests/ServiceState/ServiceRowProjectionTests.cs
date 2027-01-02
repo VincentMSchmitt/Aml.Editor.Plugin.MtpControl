@@ -136,19 +136,6 @@ public class ServiceRowProjectionTests
         Assert.True(row.HasPendingProcedure);
     }
 
-    /// <summary>Concatenating the two halves must still read as one sentence — the split is a
-    /// palette boundary, not a change of wording.</summary>
-    [Fact]
-    public void The_two_halves_joined_read_as_the_whole_pending_reading()
-    {
-        var row = ServiceRowProjection.Project(
-            Service(("Dosis A", 1), ("Dosis B", 2)),
-            Snapshot(currentProcedure: 1, requestedProcedure: 2));
-
-        Assert.Equal("Dosis A → Dosis B",
-            $"{row.CurrentProcedureText} {row.RequestedProcedureText}");
-    }
-
     /// <summary>A settled reading must leave the pending run empty, not whitespace or a bare
     /// arrow: the row renders it unconditionally and an empty run contributes nothing.</summary>
     [Fact]

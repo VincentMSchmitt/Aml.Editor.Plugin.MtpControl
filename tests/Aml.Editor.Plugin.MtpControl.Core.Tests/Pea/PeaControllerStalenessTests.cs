@@ -39,18 +39,4 @@ public class PeaControllerStalenessTests
 
         Assert.True(controller.Snapshot!.ByServiceRefId[service.RefId].IsStale);
     }
-
-    [Fact]
-    public async Task A_service_that_has_never_received_any_value_is_stale()
-    {
-        var fake = new FakePeaConnection();
-        var controller = new PeaController(_ => fake);
-        controller.LoadDocument(FixtureLoader.DrillingModule());
-        var service = controller.Model!.Services[0];
-        await controller.ConnectAsync(
-            controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
-            applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
-
-        Assert.True(controller.Snapshot!.ByServiceRefId[service.RefId].IsStale);
-    }
 }

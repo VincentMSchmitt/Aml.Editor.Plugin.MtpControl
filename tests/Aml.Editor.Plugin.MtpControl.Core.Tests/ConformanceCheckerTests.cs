@@ -1,4 +1,6 @@
+using System.Text;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Aml.Engine.CAEX;
 using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
@@ -15,8 +17,14 @@ public class ConformanceCheckerTests
     [Fact]
     public void Findings_reach_the_model_through_Warnings()
     {
-        var model = MtpModelExtractor.Extract(FixtureLoader.Load("DrillingModule.aml"), Mtp11Profile.Instance).Value!;
+        var text = File.ReadAllText(FixtureLoader.Path("StampingModule.aml"))
+            .Replace("\"MTPServiceSUCLib/Service/Procedure\"", "\"MTPServiceSUCLib/Procedure\"", StringComparison.Ordinal);
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        var document = CAEXDocument.LoadFromStream(stream);
 
-        Assert.Empty(model.Warnings);
+        var finding = Assert.Single(ConformanceChecker.Check(document, Mtp11Profile.Instance));
+        var model = MtpModelExtractor.Extract(document, Mtp11Profile.Instance).Value!;
+
+        Assert.Contains(finding, model.Warnings);
     }
 }

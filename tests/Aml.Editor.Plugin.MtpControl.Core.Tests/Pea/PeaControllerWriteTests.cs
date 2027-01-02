@@ -1,4 +1,5 @@
 using Aml.Editor.Plugin.MtpControl.Core.Connection;
+using Aml.Editor.Plugin.MtpControl.Core.Mtp;
 using Aml.Editor.Plugin.MtpControl.Core.Pea;
 using Aml.Editor.Plugin.MtpControl.Core.ServiceState;
 using Aml.Editor.Plugin.MtpControl.Core.Settings;
@@ -27,6 +28,9 @@ public class PeaControllerWriteTests
         return (controller, fake, service.RefId);
     }
 
+    private static NodeRef Node(PeaController controller, string serviceRefId, string variable) =>
+        controller.Model!.Services.Single(s => s.RefId == serviceRefId).Nodes[variable];
+
     [Fact]
     public async Task WriteCommandAsync_writes_the_command_bit_value()
     {
@@ -35,6 +39,7 @@ public class PeaControllerWriteTests
         await controller.WriteCommandAsync(refId, ServiceCommand.Start, CancellationToken.None);
 
         var write = Assert.Single(fake.Writes);
+        Assert.Equal(Node(controller, refId, "CommandOp"), write.Node);
         Assert.Equal((uint)ServiceCommand.Start, write.Value);
     }
 
@@ -57,21 +62,24 @@ public class PeaControllerWriteTests
         await controller.WriteProcedureAsync(refId, 2, CancellationToken.None);
 
         var write = Assert.Single(fake.Writes);
+        Assert.Equal(Node(controller, refId, "ProcedureOp"), write.Node);
         // ProcedureOp is UInt32 on the wire (same family as CommandOp) — an Int32 write gets
         // BadTypeMismatch back from a real server.
         Assert.Equal((uint)2, write.Value);
     }
 
-    [Fact]
-    public async Task WriteOperationModeAsync_writes_true_to_the_target_flag()
+    [Theory]
+    [InlineData(OperationModeTarget.Off, "StateOffOp")]
+    [InlineData(OperationModeTarget.Operator, "StateOpOp")]
+    [InlineData(OperationModeTarget.Automatic, "StateAutOp")]
+    public async Task WriteOperationModeAsync_writes_true_to_the_target_flag(OperationModeTarget target, string variable)
     {
         var (controller, fake, refId) = await ArmedAndOperator();
-        var service = controller.Model!.Services.Single(s => s.RefId == refId);
 
-        await controller.WriteOperationModeAsync(refId, OperationModeTarget.Automatic, CancellationToken.None);
+        await controller.WriteOperationModeAsync(refId, target, CancellationToken.None);
 
         var write = Assert.Single(fake.Writes);
-        Assert.Equal(service.Nodes["StateAutOp"], write.Node);
+        Assert.Equal(Node(controller, refId, variable), write.Node);
         Assert.Equal(true, write.Value);
     }
 
@@ -97,16 +105,17 @@ public class PeaControllerWriteTests
         Assert.Equal(service.Nodes["StateOpOp"], write.Node);
     }
 
-    [Fact]
-    public async Task WriteSourceModeAsync_writes_true_to_the_target_flag()
+    [Theory]
+    [InlineData(SourceModeTarget.Internal, "SrcIntOp")]
+    [InlineData(SourceModeTarget.External, "SrcExtOp")]
+    public async Task WriteSourceModeAsync_writes_true_to_the_target_flag(SourceModeTarget target, string variable)
     {
         var (controller, fake, refId) = await ArmedAndOperator();
-        var service = controller.Model!.Services.Single(s => s.RefId == refId);
 
-        await controller.WriteSourceModeAsync(refId, SourceModeTarget.External, CancellationToken.None);
+        await controller.WriteSourceModeAsync(refId, target, CancellationToken.None);
 
         var write = Assert.Single(fake.Writes);
-        Assert.Equal(service.Nodes["SrcExtOp"], write.Node);
+        Assert.Equal(Node(controller, refId, variable), write.Node);
         Assert.Equal(true, write.Value);
     }
 

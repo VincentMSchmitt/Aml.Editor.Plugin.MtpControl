@@ -45,7 +45,7 @@ to choose between, and installing the wrong one means testing a build you did no
 is no `Plugins/<Project>/Debug/` folder — if one reappears, a build was run without `-c Release`;
 delete it rather than leaving it for the editor to find.
 
-The tests are on xUnit v3 and run on Microsoft.Testing.Platform, which `global.json` switches on for `dotnet test`. So the project needs `--project`, and VSTest options such as `--filter "FullyQualifiedName~…"` don't work. The tests run one after the other (`TestParallelization.cs`), because Aml.Engine is not thread-safe.
+The tests are on xUnit v3 and run on Microsoft.Testing.Platform, which `global.json` switches on for `dotnet test`. So the project needs `--project`, and VSTest options such as `--filter "FullyQualifiedName~…"` don't work. The tests run one after the other (`TestParallelization.cs`), because Aml.Engine is not thread-safe. A test that builds a real `PeaConnection` takes its certificate stores from `TestPki.Paths`, never from `PkiPaths.Default`, which is the installed plugin's own folder.
 
 `dotnet pack` on its own does **not** build first, and fails with `NU5026` on a tree that has never been built — build once, then pack.
 
