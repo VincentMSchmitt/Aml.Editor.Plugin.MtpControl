@@ -112,6 +112,18 @@ public class ExtractionMatrixTests
         Assert.Empty(model.Services);
         Assert.Contains(model.Warnings, w => w.StartsWith(clause, StringComparison.Ordinal)
                                              && w.Contains("ServiceSet", StringComparison.Ordinal));
+        Assert.StartsWith(clause, model.NoServicesReason, StringComparison.Ordinal); // what the empty panel shows
+    }
+
+    /// <summary>A finding that did not cost the file its services is no reason for an empty panel.</summary>
+    [Fact]
+    public void A_file_with_services_or_with_another_finding_has_no_reason_for_an_empty_panel()
+    {
+        var withServices = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), ProfileFor(MtpVersion.Mtp11)).Value!;
+        var otherFinding = withServices with { Services = [], Warnings = ["VDI/VDE/NAMUR 2658 Blatt 5.1 Table 33: …"] };
+
+        Assert.Null(withServices.NoServicesReason);
+        Assert.Null(otherFinding.NoServicesReason);
     }
 
     /// <summary>A file that extracts cleanly must not cry wolf.</summary>

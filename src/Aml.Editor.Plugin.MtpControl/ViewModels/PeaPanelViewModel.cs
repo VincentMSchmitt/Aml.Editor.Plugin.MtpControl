@@ -393,6 +393,8 @@ public sealed class PeaPanelViewModel : ViewModelBase
             "This MTP does not say which version it is. Choose one from the version flair below.",
         PeaControllerState.Idle when IsVersionRefusal => "This MTP's version is not supported.",
         PeaControllerState.Idle => "Open an MTP or AMLX file to see its services.",
+        PeaControllerState.Extracted or PeaControllerState.Connected
+            when _controller.Model?.NoServicesReason is { } reason => reason,
         PeaControllerState.Extracted when _controller.EndpointCandidates.Count == 0 =>
             "This MTP declares no OPC UA server.",
         PeaControllerState.Extracted => "Disconnected. Connect to see live service state.",

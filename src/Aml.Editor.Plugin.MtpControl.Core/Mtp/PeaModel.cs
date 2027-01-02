@@ -19,4 +19,12 @@ public sealed record PeaModel(
     /// came straight from <see cref="MtpModelExtractor.Extract"/> with an explicitly chosen profile.
     /// </summary>
     public MtpVersionInfo? Version { get; init; }
+
+    /// <summary>
+    /// The finding that explains why the file has no services, for the empty panel. Null when the file has
+    /// services, or has none without a fault that explains it.
+    /// </summary>
+    public string? NoServicesReason => Services.Count > 0
+        ? null
+        : Warnings.FirstOrDefault(w => w.Contains(ConformanceChecker.NoServicesConsequence, StringComparison.Ordinal));
 }

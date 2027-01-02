@@ -30,6 +30,12 @@ public static class ConformanceChecker
     private const string AspectSetReferenceClass = MtpProfile.AspectSetReferenceClass;
     private const string IdLinkAttributeType = MtpProfile.IdLinkAttributeType;
 
+    /// <summary>
+    /// What a finding says when its fault costs the file all its services. <see cref="PeaModel.NoServicesReason"/>
+    /// finds such a finding by it, because findings have no reason code yet.
+    /// </summary>
+    internal const string NoServicesConsequence = "no services can be resolved and the panel will be empty";
+
     /// <summary>Checks a document against the MTP structure this plugin relies on.</summary>
     /// <param name="document">The document to inspect.</param>
     /// <param name="profile">The version profile whose class paths and standard apply.</param>
@@ -50,7 +56,7 @@ public static class ConformanceChecker
         switch (profile.Version)
         {
             case MtpVersion.Mtp11:
-                CheckAspectReference(elements, citation, findings);
+                CheckAspectReference(document, elements, citation, findings);
                 CheckProcedureClass(elements, $"{citation} Blatt 4 Table 30", findings);
                 CheckServiceControlClass(elements, profile, findings);
                 CheckUntypedLinks(elements, profile, $"{citation} Blatt 1 Table 7", findings);
@@ -82,7 +88,7 @@ public static class ConformanceChecker
 
         (string Suc, string Consequence)[] sets =
         [
-            (ServiceSetSuc, "no services can be resolved and the panel will be empty"),
+            (ServiceSetSuc, NoServicesConsequence),
             (Mtp20Profile.DataAssemblySetSuc, "no service variables can be resolved and nothing can be monitored or controlled"),
             (Mtp20Profile.ServerAssemblySetSuc, "no OPC UA server or endpoint can be found"),
         ];
@@ -151,31 +157,51 @@ public static class ConformanceChecker
         }
     }
 
-    /// <summary>Deviation 1 — Blatt 1 §8.3 requires an AspectSetReference carrying AspectRef.</summary>
+    /// <summary>
+    /// Deviation 1 — Blatt 1 §8.3 requires an AspectSetReference whose AspectRef holds the ID of the service
+    /// hierarchy. The ID is compared as the extractor compares it, so a reference that yields no services is
+    /// always reported.
+    /// </summary>
     private static void CheckAspectReference(
-        IReadOnlyList<InternalElementType> elements, string citation, List<string> findings)
+        CAEXDocument document, IReadOnlyList<InternalElementType> elements, string citation, List<string> findings)
     {
         var serviceSet = elements.FirstOrDefault(e => e.RefBaseSystemUnitPath == ServiceSetSuc);
         if (serviceSet is null) return;
 
-        var hasAspectReference = serviceSet.ExternalInterface
-            .Any(i => i.RefBaseClassPath == AspectSetReferenceClass);
+        var reference = serviceSet.ExternalInterface
+            .FirstOrDefault(i => i.RefBaseClassPath == AspectSetReferenceClass);
+        var aspectRef = reference?.Attribute["AspectRef"]?.Value;
 
-        if (hasAspectReference) return;
+        string found;
+        if (reference is null)
+        {
+            var refUri = serviceSet.ExternalInterface
+                .Select(i => i.Attribute["refURI"]?.Value)
+                .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
 
-        var refUri = serviceSet.ExternalInterface
-            .Select(i => i.Attribute["refURI"]?.Value)
-            .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
-
-        var found = refUri is null
-            ? "no aspect reference at all"
-            : $"an ExternalDataConnector with refURI '{refUri}', which names the hierarchy instead of "
-              + "identifying it, and which the standard defines only for attachment references";
+            found = refUri is null
+                ? "no aspect reference at all"
+                : $"an ExternalDataConnector with refURI '{refUri}', which names the hierarchy instead of "
+                  + "identifying it, and which the standard defines only for attachment references";
+        }
+        else if (string.IsNullOrWhiteSpace(aspectRef))
+        {
+            found = $"an {AspectSetReferenceClass} without an AspectRef value";
+        }
+        else if (!document.CAEXFile.InstanceHierarchy
+                     .Any(h => string.Equals(h.ID, aspectRef, StringComparison.OrdinalIgnoreCase)))
+        {
+            found = $"an AspectRef '{aspectRef}' that matches no InstanceHierarchy ID";
+        }
+        else
+        {
+            return;
+        }
 
         findings.Add(
             $"{citation} Blatt 1 §8.3: the ServiceSet must carry an {AspectSetReferenceClass} whose "
             + $"AspectRef attribute holds the service hierarchy's ID. This MTP has {found}. "
-            + "Consequently no services can be resolved and the panel will be empty.");
+            + $"Consequently {NoServicesConsequence}.");
     }
 
     /// <summary>
