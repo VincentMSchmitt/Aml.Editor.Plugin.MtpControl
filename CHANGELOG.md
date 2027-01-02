@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When an MTP has no services because its service set does not point to the service hierarchy, the empty panel
+  now says so, with the clause of the standard. Before, it only offered to connect.
 - An MTP 1.1 file whose service set points to an ID that no hierarchy has, or has a reference without an ID,
-  now gets a conformance finding (VDI/VDE/NAMUR 2658 Blatt 1 §8.3) that says why no services are shown.
-  Before, the panel was empty without a reason. MTP 2.0 files already had this finding.
+  now gets a conformance finding for it (VDI/VDE/NAMUR 2658 Blatt 1 §8.3). MTP 2.0 files already had one.
 
 ## [1.1.1] - 2027-01-02
 

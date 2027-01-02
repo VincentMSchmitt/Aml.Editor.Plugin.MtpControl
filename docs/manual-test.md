@@ -23,6 +23,13 @@ Needs the `UALDS` service running next to CODESYS Control Win V3, and `DrillingM
    the discovery server's policies in the list.
 3. Set the endpoint to `opc.tcp://127.0.0.1:4840` and connect. Expect: connected to CODESYS.
 
+## An MTP without services explains itself (1.1.2)
+
+1. Copy `StampingModule.aml` and change the `AspectRef` value of its `SERVICESet` element to an ID that no
+   hierarchy has. Open the copy. Expect: the empty panel shows the finding, which cites Blatt 1 §8.3 and
+   names the ID, and the text wraps inside the panel.
+2. Open the unchanged `StampingModule.aml`. Expect: one service and no finding.
+
 ## Reconnect (the open question in the connection spec §5)
 
 1. Connect with security mode `None`, subscribe to a service's `StateCur`, confirm values arrive.
@@ -544,8 +551,8 @@ Setup traps, from the vault note *Siemens TIA Portal*:
    procedures in the procedure control, same endpoint.
 5. **1.1: connect and bind.** Connect. Every node binds — this export declares no node-ID type on any
    `Identifier`, so before MTP-CTL-03 all 42 service nodes were rejected. The node-kind conformance
-   warning (Blatt 5.1 Table 33) is extracted but **not shown anywhere in the panel**: `PeaModel.Warnings`
-   is not surfaced yet (`docs/known-gaps.md`). Record that rather than looking for it.
+   warning (Blatt 5.1 Table 33) is extracted but **not shown anywhere in the panel**: of `PeaModel.Warnings`
+   only the reason for an empty panel is shown yet (`docs/known-gaps.md`). Record that rather than looking for it.
 6. **1.1: one start/stop cycle.** As step 3, on the 1.1 container.
 7. **Force on both files.** Disconnected, force **MTP 1.1** on the 2.0 file and **MTP 2.0** on the 1.1
    file: each turns amber (`File 2.0 · Using 1.1 (forced)` / `File 1.1 · Using 2.0 (forced)`), shows its
