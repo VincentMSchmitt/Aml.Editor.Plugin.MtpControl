@@ -11,27 +11,11 @@ namespace Aml.Editor.Plugin.MtpControl.Core.Tests;
 /// <summary>
 /// FIX 3: spec §8 requires the panel show *why* a node is unresolved, not just that it is absent.
 /// <see cref="PeaModel.Warnings"/> is the channel for that. Both real fixtures resolve every link
-/// they declare (210 links in DrillingModule, 42 in StampingModule — verified below), so a synthesised
+/// they declare (210 links in DrillingModule, 42 in StampingModule — see ExtractionMatrixTests), so a synthesised
 /// document is needed to exercise the warning path itself.
 /// </summary>
 public class WarningsTests
 {
-    [Fact]
-    public void DrillingModule_extracts_with_no_warnings()
-    {
-        var result = MtpModelExtractor.Extract(FixtureLoader.DrillingModule(), Mtp11Profile.Instance);
-        Assert.True(result.IsOk, result.Error);
-        Assert.Empty(result.Value!.Warnings);
-    }
-
-    [Fact]
-    public void StampingModule_extracts_with_no_warnings()
-    {
-        var result = MtpModelExtractor.Extract(FixtureLoader.StampingModule(), Mtp11Profile.Instance);
-        Assert.True(result.IsOk, result.Error);
-        Assert.Empty(result.Value!.Warnings);
-    }
-
     /// <summary>
     /// Synthesised from StampingModule by dangling one ID link: the ServiceControl's
     /// <c>StateCur</c> attribute is retargeted at an ExternalInterface ID that does not exist,

@@ -171,13 +171,27 @@ public class Mtp20ProfileTests
         Assert.Contains("1 attribute(s)", finding, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The file breaks the two rules that exist for 1.1 only, so a 1.1 rule that runs has something to report.
+    /// </summary>
     [Fact]
     public void The_1_1_rules_do_not_run_against_a_2_0_file()
     {
-        // Read as 2.0, the TIA 2.0 export is clean; nothing may cite VDI 2658 at it.
-        var findings = ConformanceChecker.Check(FixtureLoader.Load(Tia20), Mtp20Profile.Instance);
+        const string serviceSet =
+            "<InternalElement Name=\"Services\" ID=\"c553ae64-429b-4daf-8d38-127a14e768a7\" RefBaseSystemUnitPath=\"MTPServiceSUCLib/ServiceSet\">";
+        var document = Mutate(Tia20, text =>
+        {
+            var at = text.IndexOf("\"MTPICLib/AspectSetReference\"", text.IndexOf(serviceSet, StringComparison.Ordinal), StringComparison.Ordinal);
+            return ReplaceOnce(
+                text.Remove(at, "\"MTPICLib/AspectSetReference\"".Length).Insert(at, "\"MTPICLib/SomethingElse\""),
+                "RefBaseSystemUnitPath=\"MTPDataAssemblySUCLib/DataAssembly/ServiceElement/ServiceControl\"",
+                "RefBaseSystemUnitPath=\"MTPDataObjectSUCLib/DataAssembly/ServiceControl\"");
+        });
 
-        Assert.Empty(findings);
+        var findings = ConformanceChecker.Check(document, Mtp20Profile.Instance);
+
+        Assert.Equal(2, findings.Count);
+        Assert.All(findings, f => Assert.StartsWith("MTP V2.0.0 Part", f, StringComparison.Ordinal));
     }
 
     [Fact]

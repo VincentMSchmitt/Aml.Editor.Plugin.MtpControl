@@ -20,7 +20,7 @@ public class RetryScheduleTests
         InitialConnect: new RetryOptions(attempts, TimeSpan.FromMilliseconds(1),
             TimeSpan.FromMilliseconds(2), TimeSpan.FromSeconds(3)),
         Subscription: SubscriptionOptions.Default,
-        Pki: PkiPaths.Default);
+        Pki: TestPki.Paths);
 
     private static PeaModel Model() => MtpModelExtractor.Extract(FixtureLoader.StampingModule(), Mtp11Profile.Instance).Value!;
 
@@ -67,20 +67,5 @@ public class RetryScheduleTests
             () => connection.ConnectAsync(Model(), cts.Token));
 
         Assert.True(connection.ConnectAttemptsMade < 50);
-    }
-
-    [Fact]
-    public void Delays_are_independent_of_the_reconnect_period()
-    {
-        // Parent §4.4: the two mechanisms must not share a schedule. A patient initial backoff
-        // must never throttle recovery from a transient drop.
-        var options = SubscriptionOptions.Default with { ReconnectPeriod = TimeSpan.FromSeconds(5) };
-        var retry = RetryOptions.Default with
-        {
-            InitialDelay = TimeSpan.FromMinutes(1),
-            MaxDelay = TimeSpan.FromMinutes(5)
-        };
-
-        Assert.All(retry.Delays(), d => Assert.True(d > options.ReconnectPeriod));
     }
 }

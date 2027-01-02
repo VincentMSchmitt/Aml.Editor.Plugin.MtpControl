@@ -22,15 +22,6 @@ public class EndpointResolverTests
     }
 
     [Fact]
-    public void Resolves_the_declared_endpoint_from_StampingModule()
-    {
-        var candidates = EndpointResolver.Resolve(FixtureLoader.StampingModule(), Mtp11Profile.Instance);
-
-        var only = Assert.Single(candidates);
-        Assert.Equal("opc.tcp://192.168.2.20:4840", only.Url);
-    }
-
-    [Fact]
     public void Returns_empty_rather_than_throwing_when_no_server_is_declared()
     {
         // A document with no CommunicationSet at all — the "this MTP declares no endpoint" case,

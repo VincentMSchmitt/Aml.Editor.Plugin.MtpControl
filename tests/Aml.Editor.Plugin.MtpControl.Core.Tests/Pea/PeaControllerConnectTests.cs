@@ -118,15 +118,19 @@ public class PeaControllerConnectTests
             controller.EndpointCandidates[0], new PluginSettings(), sessionName: "test-session",
             applicationName: "test-app", sessionTimeout: TimeSpan.FromSeconds(30), CancellationToken.None);
 
+        fake.Push(service.Nodes["StateCur"], new DataValue(new Variant((uint)64)));
+        Assert.NotNull(controller.Snapshot!.ByServiceRefId[service.RefId].State);
+
         await controller.DisconnectAsync(CancellationToken.None);
 
         Assert.Equal(PeaControllerState.Extracted, controller.State);
         Assert.Null(controller.NodeResolution);
 
-        // FakePeaConnection.Push after Disconnect would throw (RequireConnected) if it reached the
-        // fake at all — proving the subscription was actually torn down, not merely ignored here.
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            fake.ReadAsync(service.Nodes["StateCur"], CancellationToken.None));
+        // The last value is gone, and one that still arrives late changes nothing.
+        Assert.Null(controller.Snapshot!.ByServiceRefId[service.RefId].State);
+        fake.Push(service.Nodes["StateCur"], new DataValue(new Variant((uint)64)));
+        Assert.Null(controller.Snapshot!.ByServiceRefId[service.RefId].State);
+        Assert.Equal(ConnectionState.Disconnected, fake.State);
     }
 
     [Fact]

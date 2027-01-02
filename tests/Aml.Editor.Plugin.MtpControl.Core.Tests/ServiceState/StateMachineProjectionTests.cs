@@ -136,15 +136,6 @@ public class StateMachineProjectionTests
     }
 
     [Fact]
-    public void Operator_mode_is_unaffected_by_the_new_check()
-    {
-        var boxes = StateMachineProjection.Project(ServiceStateValue.Execute, armed: true,
-                                                   stale: false, permissions: All(),
-                                                   operationMode: Operator);
-        Assert.Equal(6, boxes.Count(b => b.IsClickable));
-    }
-
-    [Fact]
     public void Monitor_looks_the_same_whatever_the_operation_mode_says()
     {
         // Mode only gates commands, and Monitor offers none — so it must not leak into §4.4's

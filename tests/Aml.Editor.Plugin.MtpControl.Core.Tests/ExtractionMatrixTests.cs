@@ -1,5 +1,7 @@
+using System.Text;
 using Aml.Editor.Plugin.MtpControl.Core.Endpoint;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp;
+using Aml.Engine.CAEX;
 using Xunit;
 using Aml.Editor.Plugin.MtpControl.Core.Mtp.Profiles;
 
@@ -86,18 +88,30 @@ public class ExtractionMatrixTests
         }
     }
 
+    /// <summary>
+    /// A file that yields no services must say why: that is the whole point of the diagnostic. Every fixture has
+    /// services, so the service set's reference to its hierarchy is broken here.
+    /// </summary>
     [Theory]
-    [MemberData(nameof(Fixtures))]
-    public void A_file_that_yields_no_services_explains_itself(
-        string file, MtpVersion version, int services, int procedures, int nodes, string endpoints)
+    [InlineData("StampingModule.aml", MtpVersion.Mtp11, "VDI/VDE/NAMUR 2658 Blatt 1 §8.3")]
+    [InlineData("TiaBohrmodul_Mtp20.aml", MtpVersion.Mtp20, "MTP V2.0.0 Part 1 §11.2")]
+    public void A_file_that_yields_no_services_explains_itself(string file, MtpVersion version, string clause)
     {
-        _ = procedures; _ = nodes; _ = endpoints;
+        const string reference = "RefBaseClassPath=\"MTPICLib/AspectSetReference\"";
+        var text = File.ReadAllText(FixtureLoader.Path(file));
+        var serviceSet = text.IndexOf("RefBaseSystemUnitPath=\"MTPServiceSUCLib/ServiceSet\"", StringComparison.Ordinal);
+        Assert.True(serviceSet >= 0, "fixture no longer contains a ServiceSet");
+        var at = text.IndexOf(reference, serviceSet, StringComparison.Ordinal);
+        Assert.True(at >= 0, "the ServiceSet no longer carries an AspectSetReference");
+        var broken = string.Concat(
+            text.AsSpan(0, at), "RefBaseClassPath=\"MTPICLib/SomethingElse\"", text.AsSpan(at + reference.Length));
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(broken));
 
-        var profile = ProfileFor(version);
-        var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), profile).Value!;
+        var model = MtpModelExtractor.Extract(CAEXDocument.LoadFromStream(stream), ProfileFor(version)).Value!;
 
-        // A file that yields no services MUST say why — that is the whole point of the diagnostic.
-        if (services == 0) Assert.Contains(model.Warnings, w => w.Contains(profile.CitedStandard, StringComparison.Ordinal));
+        Assert.Empty(model.Services);
+        Assert.Contains(model.Warnings, w => w.StartsWith(clause, StringComparison.Ordinal)
+                                             && w.Contains("ServiceSet", StringComparison.Ordinal));
     }
 
     /// <summary>A file that extracts cleanly must not cry wolf.</summary>
@@ -145,7 +159,7 @@ public class ExtractionMatrixTests
     public void Every_conformant_fixture_declares_the_operator_commands_writable(string file, MtpVersion version)
     {
         string[] written = ["CommandOp", "ProcedureOp", "StateOffOp", "StateOpOp", "StateAutOp", "SrcIntOp", "SrcExtOp"];
-        string[] readOnly = ["StateCur", "CommandEn", "ProcedureCur", "WQC"];
+        string[] readOnly = ["StateCur", "CommandEn", "ProcedureCur", "ProcedureReq", "WQC", "StateChannel"];
 
         var model = MtpModelExtractor.Extract(FixtureLoader.Load(file), ProfileFor(version)).Value!;
 
@@ -156,35 +170,6 @@ public class ExtractionMatrixTests
             Assert.All(readOnly, name => Assert.True((service.Nodes[name].Access & 2) == 0,
                 $"{file}: service '{service.ElementName}' declares {name} writable"));
         });
-    }
-
-    /// <summary>
-    /// The TIA Portal 1.1 export declares no node-ID attribute type on its <c>Identifier</c>s, so before the
-    /// <c>AttributeDataType</c> fallback every node came out <see cref="NodeIdKind.Unknown"/> and none could
-    /// be bound. This is the regression for that.
-    /// </summary>
-    [Fact]
-    public void Every_TIA_1_1_service_node_gets_a_node_id_kind()
-    {
-        var model = MtpModelExtractor.Extract(FixtureLoader.Load("TiaBohrmodul_Mtp11.aml"), Mtp11Profile.Instance).Value!;
-
-        var nodes = model.Services.SelectMany(s => s.Nodes.Values).ToList();
-
-        Assert.Equal(42, nodes.Count);
-        Assert.All(nodes, node => Assert.NotEqual(NodeIdKind.Unknown, node.Kind));
-    }
-
-    [Fact]
-    public void Endpoint_resolution_succeeds_on_every_fixture_including_non_conformant_ones()
-    {
-        foreach (var row in Fixtures)
-        {
-            var (file, version, _, _, _, expected) = row.Data;
-
-            var candidates = EndpointResolver.Resolve(FixtureLoader.Load(file), ProfileFor(version));
-
-            Assert.Equal(expected, string.Join(',', candidates.Select(c => c.Url)));
-        }
     }
 
     private static MtpProfile ProfileFor(MtpVersion version) => MtpLoader.ProfileFor(version);

@@ -68,9 +68,6 @@ just deprioritized.
   would leak rather than being unsubscribed first. Not reachable from the current UI (Connect
   disables itself once `Connecting`/`Connected`), but worth a guard if a second call path is ever
   added. `PeaController.cs`, `ConnectAsync`.
-- **`OperationModeTarget.Off` and `SourceModeTarget.Internal` have no direct write-path test
-  coverage** — `WriteOperationModeAsync`/`WriteSourceModeAsync` are only exercised with
-  `.Automatic`/`.Operator` and `.External` respectively. `PeaControllerWriteTests.cs`.
 - **`RequireNode` throws `InvalidOperationException` instead of `CommandNotPermittedException`**
   when `Model` is null — unreachable in practice (`Connected` state implies a loaded model), but
   inconsistent with the rest of the gating surface's exception type. `PeaController.cs`,

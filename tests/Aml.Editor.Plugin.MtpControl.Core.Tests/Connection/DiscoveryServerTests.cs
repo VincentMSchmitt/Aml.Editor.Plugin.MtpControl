@@ -22,7 +22,7 @@ public class DiscoveryServerTests
         InitialConnect: new RetryOptions(3, TimeSpan.FromMilliseconds(1),
             TimeSpan.FromMilliseconds(2), TimeSpan.FromSeconds(5)),
         Subscription: SubscriptionOptions.Default,
-        Pki: PkiPaths.Default);
+        Pki: TestPki.Paths);
 
     private static PeaModel Model() => MtpModelExtractor.Extract(FixtureLoader.StampingModule(), Mtp11Profile.Instance).Value!;
 

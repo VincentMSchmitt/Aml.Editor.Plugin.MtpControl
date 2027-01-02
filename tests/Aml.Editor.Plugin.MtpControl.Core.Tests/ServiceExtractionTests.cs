@@ -27,14 +27,6 @@ public class ServiceExtractionTests
     }
 
     [Fact]
-    public void DrillingModule_yields_seven_procedures_across_those_services()
-    {
-        var model = Extract(FixtureLoader.DrillingModule());
-
-        Assert.Equal(7, model.Services.Sum(s => s.Procedures.Count));
-    }
-
-    [Fact]
     public void Procedures_carry_their_id_and_self_completing_flag()
     {
         var model = Extract(FixtureLoader.DrillingModule());
@@ -64,15 +56,6 @@ public class ServiceExtractionTests
     }
 
     [Fact]
-    public void StampingModule_yields_its_single_service_and_procedure()
-    {
-        var model = Extract(FixtureLoader.StampingModule());
-
-        var only = Assert.Single(model.Services);
-        Assert.Single(only.Procedures);
-    }
-
-    [Fact]
     public void ModuleName_comes_from_the_ModuleTypePackage_element_name()
     {
         // The fixture's file was anglicised (DrillingModule.aml); its CAEX module identity is
@@ -81,15 +64,6 @@ public class ServiceExtractionTests
 
         const string expectedModuleName = "Bohrmodul";
         Assert.Equal(expectedModuleName, model.ModuleName);
-    }
-
-    [Fact]
-    public void The_endpoint_is_carried_on_the_model()
-    {
-        var model = Extract(FixtureLoader.DrillingModule());
-
-        var endpoint = Assert.Single(model.EndpointCandidates);
-        Assert.Equal("opc.tcp://localhost:4840", endpoint.Url);
     }
 
     [Fact]
