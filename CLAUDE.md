@@ -111,7 +111,7 @@ Temp copies of extracted AML live in a per-process session folder under `%TEMP%\
 
 Turns a `CAEXDocument` into a `PeaModel { ModuleName, Services[], EndpointCandidates[], Warnings }`. Resolution is by `RefBaseSystemUnitPath` plus GUID reference link, **never** document position: `ModuleTypePackage` → `ServiceSet` → `AspectSetReference` GUID → the `InstanceHierarchy` with that `ID` → `MTPServiceSUCLib/Service` elements; a `ServiceControl` in `CommunicationSet/InstanceList` matches its `Service` when their `RefID` attribute *values* are equal (not by element `ID`, not by name). Variables are `IDLinkAttributeType` attributes pointing at `OPCUAItem` external interfaces carrying `Identifier`, `Namespace` and `Access`. The full verified chain is §3.4 of the main design spec. `Warnings` are degradations, not failures — an unresolvable link still extracts, and the panel renders that service or procedure as present-but-uncontrollable with the reason shown. (They are free text today; `docs/known-gaps.md` flags that a structured reason code is needed before any UI branches on them.)
 
-**Per-version profiles.** Everything version-specific — the class paths, plus the three steps `LocateDataAssemblies`, `LocateServers` and `ResolveAccess` — lives in an `MtpProfile` (`Mtp/Profiles/`); the chain above is shared and asks the profile only at those points. `Mtp11Profile` is the original algorithm moved unchanged, which is why its locate steps still scan the whole document by class path rather than walking `CommunicationSet`. `Mtp20Profile` follows each aspect set's `AspectSetReference` to the InstanceHierarchy with that **ID** (never the name) for DataAssemblies and servers, and reads write permission from the `AccessInfo` child of the variable in the DataAssembly *SystemUnitClass* library, walking `RefBaseClassPath` (`ServiceControl` → `ServiceElement` → `DataAssembly`) — 2.0 items carry no `Access`. `ResolveAccess` returns `byte?`: null means "the file declares none", which the extractor turns into access 0 (read-only, never guessed writable) plus one warning per service or procedure. `Mtp11Profile` never returns null, so 1.1 behaviour is unchanged. `MtpLoader.Load(document, forced?)` = `MtpVersionDetector` → profile → extract is the single entry point, and `PeaController` reads every document through it. `ContainerRepacker` verifies a repacked manifest's endpoint with the profile of the version the file itself is (`MtpVersionDetector` → `FileVersion`), trying both when that cannot be determined. The design is the vault note `01 - Projects/MTP Control/MTP Version Support.md`.
+**Per-version profiles.** Everything version-specific — the class paths, plus the three steps `LocateDataAssemblies`, `LocateServers` and `ResolveAccess` — lives in an `MtpProfile` (`Mtp/Profiles/`); the chain above is shared and asks the profile only at those points. `Mtp11Profile` is the original algorithm moved unchanged, which is why its locate steps still scan the whole document by class path rather than walking `CommunicationSet`. `Mtp20Profile` follows each aspect set's `AspectSetReference` to the InstanceHierarchy with that **ID** (never the name) for DataAssemblies and servers, and reads write permission from the `AccessInfo` child of the variable in the DataAssembly *SystemUnitClass* library, walking `RefBaseClassPath` (`ServiceControl` → `ServiceElement` → `DataAssembly`) — 2.0 items carry no `Access`. `ResolveAccess` returns `byte?`: null means "the file declares none", which the extractor turns into access 0 (read-only, never guessed writable) plus one warning per service or procedure. `Mtp11Profile` never returns null, so 1.1 behaviour is unchanged. `MtpLoader.Load(document, forced?)` = `MtpVersionDetector` → profile → extract is the single entry point, and `PeaController` reads every document through it. `ContainerRepacker` verifies a repacked manifest's endpoint with the profile of the version the file itself is (`MtpVersionDetector` → `FileVersion`), trying both when that cannot be determined.
 
 `ConformanceChecker` scans independently of the extraction chain, because the most severe deviations break that chain at its first hop. Which rule set runs is the profile's `Version`: the VDI 2658 rules for 1.1; for 2.0, a broken `ServiceSet`/`DataAssemblySet`/`ServerAssemblySet` link (reported at the hop that breaks) and elements still declared against a 1.1 library (`MTPDataObject*`, `MTPCommunication*`). The 2.0 rules also carry over the procedure-class, untyped-ID-link and node-ID-type rules. Every finding cites its clause — Blatt and table for 1.1, part and section for 2.0 (e.g. `MTP V2.0.0 Part 1 §11.2`), checked against the V2.0.0 release, whose `.docx` parts are in OneDrive under `GUIverse 2/20 Normen/MTP 2.0/MTP_Specifications_Release_2025/`. The extractor deliberately does **not** learn vendor dialects — a non-conformant file gets an explanation, not a workaround, which is also what keeps this plugin consistent with MtpVerification's purpose. The single sanctioned exception is the node-ID kind (`Mtp/NodeKindResolver`): an `Identifier` with no derived `OPCUA*NodeIDType` (TIA Portal 1.1) or only the base `OPCUABaseNodeIDType` (ABB) takes its kind from `AttributeDataType`, as TIA documents it, and the file gets one Blatt 5.1 Table 33 conformance warning. An explicit derived type always wins and is matched on its last path segment, so the 1.1 and 2.0 library prefixes both resolve. Do not widen this into value-shape guessing.
 
@@ -214,52 +214,3 @@ Known limitation of the development environment: the free CODESYS symbolic OPC U
 For sandbox loading, the AML Editor SDK snapshot lives outside this repo at `../References/AML Foundation/Aml.Editor.Plugin.Sdk` — see `../References/AML Foundation/CLAUDE.md` and the sibling plugin's notes on the sandbox host's folder-picker behaviour. Point that picker at `..\Plugins\` (the workspace-level folder) to load this plugin and its sibling together, or at `..\Plugins\Aml.Editor.Plugin.MtpControl\Release\net8.0-windows7.0\` for this one alone — that folder holds the `.nupkg` and the matching DLLs side by side.
 
 `docs/known-gaps.md` is the record of deliberately deferred review findings (no trusted-issuer store UI, no `.pfx` password prompt, no reentrancy guard on `ConnectAsync`, `MtpContext.ModuleName` being misleading, and more). Check it before assuming a rough edge is undiscovered.
-
-## Second Brain (Obsidian Vault)
-
-The primary knowledge base for this project lives in an Obsidian vault. Read from here for domain, architecture and MTP/OPC UA context beyond what is in this file or `docs/`.
-
-**Vault path:** Windows `C:\Obsidian\Obsidian`
-
-Organised by [PARA](https://fortelabs.com/blog/para/); there is **no** vault-wide root index — each folder is self-indexing. **Start with** `01 - Projects/MTP Control/MTP Control.md`, the project's folder note.
-
-Project-specific — `01 - Projects/MTP Control/`:
-
-| Note | When to read it |
-|---|---|
-| `MTP Control.md` | Navigation hub — start here |
-| `MTP Version Support.md` | The approved MTP 1.1 / 2.0 design: detection, `MtpProfile`, flair, tests — the spec the `MTP-CTL-*` version tickets implement |
-| `Issues/` | The project's issue board (`01 - Issues.base`), one note per `MTP-CTL-NN` work item with sub-tasks and a dated Log |
-| `MTP Control Plugin Architecture.md` | As-built shape: Core/WPF split, `PeaController`, editor integration, packaging |
-| `MTP Model Extraction.md` | The CAEX traversal chain, conformance rules, what the fixtures contain, the TIA 1.1 node-ID finding |
-| `PEA OPC UA Connection.md` | Session setup, security, certificate trust, namespace resolution, the two failure modes |
-| `Service State Machine Surface.md` | Bound variables, the Blatt 4 command surface, arming and gating |
-| `MTP Endpoint Write-back.md` | The two writers, repack safety rules, where each setting is scoped |
-| `MTP Control Panel and Theming.md` | Panel layout, status brushes, the colour/contrast system |
-| `MTP Control Testing and Gaps.md` | Build split, the xUnit suite, fixture coverage, accepted risks |
-
-General AML Editor plugin knowledge — `02 - Areas/AML/Editor Plugins/`:
-
-| Note | When to read it |
-|---|---|
-| `Editor Plugins.md` | The sub-area's index note |
-| `Building/AMLEditor Plugin Development Guide.md` | Step-by-step: project setup, NuGet packages, docked view, packaging |
-| `Host/AMLEditor Architecture.md` | Plugin loading (`AssemblyLoadContext`), contract interfaces, editor callbacks |
-| `Host/AMLEditor Plugin Contract Reference.md` | Full interface catalogue, incl. the `IsReactive` callback-gating trap |
-| `Building/AMLEditor Plugin Integration Patterns.md` | Docked / toolbar / multi-view / reactive patterns |
-| `Building/AMLEditor Plugin Dev Environment.md` | The *general* plugin toolchain (vs. this repo's own build split above) |
-| `Building/AMLEditor Plugin Testing.md` | Sandbox-based testing approach |
-| `UI/AMLEditor UI Design Language.md` | WPF/MahApps/Aml.Skins theming and XAML conventions |
-| `Building/AMLEditor SDK Examples.md` | The V8 example projects to copy from |
-| `../Libraries/Aml Toolkit and Skins.md` | The shared toolkit/skin resources the host exposes |
-
-Domain background this plugin leans on more than its sibling does:
-
-| Note | When to read it |
-|---|---|
-| `03 - Resources/OPC UA/OPC UA.md` | Address space, sessions, subscriptions, security — the vocabulary the connection layer uses |
-| `02 - Areas/MTP/MTP.md` | What VDI/VDE/NAMUR 2658 covers, sheet by sheet, and the MTP 2.0 specification |
-| `02 - Areas/MTP/MTP and AML Mapping.md` | How MTP constructs are expressed in CAEX — the basis of the extraction chain |
-| `02 - Areas/MTP/MTP Aspects.md` | The aspect model, and which aspects v1 deliberately ignores |
-| `02 - Areas/MTP/PEA POL and S88 Concepts.md` | PEA/POL/S88 vocabulary and the service state model |
-| `02 - Areas/MTP/Semodia MTP Platform.md` | Background on the sibling plugin's cloud API — not used here |
