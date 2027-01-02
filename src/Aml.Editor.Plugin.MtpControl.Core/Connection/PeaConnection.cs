@@ -95,6 +95,12 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
                 Transition(ConnectionState.Faulted, "the server certificate was rejected");
                 throw;
             }
+            catch (PeaConnectionException error) when (!error.IsRetryable)
+            {
+                await SafeCloseAsync();
+                Transition(ConnectionState.Faulted, error.Message);
+                throw;
+            }
             catch (Exception error)
             {
                 await SafeCloseAsync();
@@ -518,9 +524,8 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
     }
 
     /// <summary>
-    /// Discovers the server's endpoints and picks the one matching the requested mode AND policy.
-    /// CoreClientUtils.SelectEndpoint is deliberately not used: it auto-picks the most secure
-    /// endpoint, which is the silent downgrade this method exists to refuse.
+    /// Discovers the server's endpoints and lets <see cref="EndpointSelector"/> pick the one matching the
+    /// requested mode AND policy.
     /// </summary>
     private async Task<EndpointDescription> SelectMatchingEndpointAsync(
         ApplicationConfiguration configuration, CancellationToken ct)
@@ -538,21 +543,8 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
                 $"Discovering endpoints at {_options.EndpointUrl} failed: {error.Message}", error);
         }
 
-        var match = endpoints.FirstOrDefault(e =>
-            e.SecurityMode == _options.SecurityMode
-            && string.Equals(e.SecurityPolicyUri, _options.SecurityPolicyUri, StringComparison.Ordinal));
-
-        if (match is not null) return match;
-
-        var advertised = endpoints.Count == 0
-            ? "none"
-            : string.Join(", ", endpoints.Select(e => $"{e.SecurityMode}/{e.SecurityPolicyUri}"));
-
-        throw new PeaConnectionException(
-            ConnectionPhase.Discovery,
-            $"{_options.EndpointUrl} does not advertise security mode {_options.SecurityMode} with "
-            + $"policy '{_options.SecurityPolicyUri}'. Advertised: {advertised}. "
-            + "Connecting with a weaker mode than requested is refused.");
+        return EndpointSelector.Select(
+            endpoints, _options.EndpointUrl, _options.SecurityMode, _options.SecurityPolicyUri);
     }
 
     /// <summary>What a server actually advertises — the Security tab's Discover button (design
@@ -561,11 +553,14 @@ public sealed class PeaConnection(PeaConnectionOptions options, ICertificateTrus
     /// <param name="endpointUrl">The <c>opc.tcp://</c> endpoint to query.</param>
     /// <param name="ct">Cancels the query.</param>
     /// <returns>The distinct mode/policy pairs the server advertises.</returns>
+    /// <exception cref="PeaConnectionException">A discovery server answered instead of a PEA.</exception>
     public static async Task<IReadOnlyList<(MessageSecurityMode Mode, string PolicyUri)>> DiscoverSecurityPoliciesAsync(
         string endpointUrl, CancellationToken ct)
     {
         using var discovery = DiscoveryClient.Create(new Uri(endpointUrl));
         var endpoints = await discovery.GetEndpointsAsync(null, ct);
+        EndpointSelector.RefuseDiscoveryServer(endpoints, endpointUrl);
+
         return endpoints
             .Select(e => (e.SecurityMode, e.SecurityPolicyUri))
             .Distinct()
