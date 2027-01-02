@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-dotnet@v6.1.0
         with:
           global-json-file: global.json
-          dotnet-runtime: 8.0.x # the tests run on net8.0; remove this line when the projects target net10.0
+          dotnet-version: 8.0.x # for its runtime: the tests run on net8.0; remove this line when they target net10.0
       # Locked mode: a packages.lock.json that no longer matches the project files fails here.
       - run: dotnet restore Aml.Editor.Plugin.MtpControl.sln --locked-mode
       - run: dotnet build Aml.Editor.Plugin.MtpControl.sln -c Release --no-restore
