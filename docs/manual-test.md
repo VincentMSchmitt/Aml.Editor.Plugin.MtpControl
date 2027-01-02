@@ -8,11 +8,20 @@ project loaded. Everything else is covered by `dotnet test`; the live-server tes
 > installs the OPC Foundation Local Discovery Server (`opcualds.exe`, service `UALDS`), which
 > claims port 4840 on both wildcards — IPv4 `0.0.0.0` *and* IPv6 `[::]`. CODESYS Control Win V3
 > binds IPv4 addresses only, and Windows resolves `localhost` to `::1` first, so a client asking
-> for `localhost` reaches the discovery server instead of the PLC. It opens a secure channel and
-> then refuses to create a session, failing with `BadSecureChannelClosed` at session creation.
+> for `localhost` reaches the discovery server instead of the PLC. Since 1.1.1 the plugin recognises
+> it: Connect fails on the first attempt, and the message names the discovery server and suggests
+> `127.0.0.1`. Before, it failed after three attempts with `BadSecureChannelClosed`.
 > The specific bind wins over the wildcard for that address, so `127.0.0.1` reaches the PLC.
-> Worth recognising quickly: it surfaces right after a rebuild and mimics a regression in the
-> connection layer, when in fact the machine changed and the code did not.
+
+## Local Discovery Server on the PEA's port (1.1.1)
+
+Needs the `UALDS` service running next to CODESYS Control Win V3, and `DrillingModule.mtp` open.
+
+1. Connect to `opc.tcp://localhost:4840`. Expect: it fails at once, without retries, and the error
+   names the Local Discovery Server by its application URI and suggests `opc.tcp://127.0.0.1:4840`.
+2. Settings → Security → **Discover** with the same endpoint. Expect: the same message, and none of
+   the discovery server's policies in the list.
+3. Set the endpoint to `opc.tcp://127.0.0.1:4840` and connect. Expect: connected to CODESYS.
 
 ## Reconnect (the open question in the connection spec §5)
 
@@ -511,7 +520,7 @@ Setup traps, from the vault note *Siemens TIA Portal*:
 - PLCSIM Advanced must be in **TCP/IP Single Adapter** mode on `<Local>`; the instance then answers at
   `opc.tcp://192.168.0.1:4840` and the PC's virtual adapter needs an address in `192.168.0.0/24`.
 - The OPC Foundation **LDS (`UALDS`)** that TIA installs claims port 4840 on both IPv4 and IPv6. If
-  Connect reaches the LDS instead of the PLC, stop the service for the test.
+  Connect reports a Local Discovery Server instead of the PLC, stop the service for the test.
 - Server security set to **No security** with anonymous access, matching the plugin's defaults, or
   trust the server certificate through the plugin's prompt.
 

@@ -36,7 +36,7 @@ Point the AML Editor's plugin source directory (Plugin Manager → Settings) at 
 
 ## Troubleshooting
 
-- **`BadSecureChannelClosed` when connecting to `opc.tcp://localhost:4840`.** If the OPC Foundation Local Discovery Server (`UALDS` service, installed with Siemens TIA Portal) is running, it also listens on port 4840, on IPv4 and IPv6. Windows resolves `localhost` to `::1` first, so with a PLC that listens on IPv4 only (CODESYS Control Win V3 does) the plugin reaches the discovery server instead, which refuses to open a session. Use `opc.tcp://127.0.0.1:4840` in Settings, or stop the `UALDS` service.
+- **"… is answered by an OPC UA Local Discovery Server" when connecting to `opc.tcp://localhost:4840`.** If the OPC Foundation Local Discovery Server (`UALDS` service, installed with Siemens TIA Portal) is running, it also listens on port 4840, on IPv4 and IPv6. Windows resolves `localhost` to `::1` first, so with a PLC that listens on IPv4 only (CODESYS Control Win V3 does) the plugin reaches the discovery server instead, which refuses to open a session. Use `opc.tcp://127.0.0.1:4840` in Settings, or stop the `UALDS` service. Versions before 1.1.1 report `BadSecureChannelClosed` instead.
 
 ## Test
 

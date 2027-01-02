@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2027-01-02
+
+### Fixed
+
+- Connecting to an OPC UA Local Discovery Server instead of the PEA (typically `opc.tcp://localhost:4840`
+  with the `UALDS` service running) now fails on the first attempt with a message that names the discovery
+  server and, for `localhost`, suggests `127.0.0.1`. Before, it failed after every retry with
+  `BadSecureChannelClosed`. **Discover** in Settings → Security reports it too, instead of listing the
+  discovery server's policies as if they were the PEA's.
+
 ## [1.1.0] - 2026-11-22
 
 MTP 2.0 support next to MTP 1.1: version detection, per-version extraction profiles, and a version flair
