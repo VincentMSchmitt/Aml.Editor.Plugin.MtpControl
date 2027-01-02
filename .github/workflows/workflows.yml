@@ -1,0 +1,21 @@
+name: Workflows
+on:
+  pull_request:
+    paths: [".github/workflows/**", ".github/actions/**"]
+permissions: {}
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color
+      - run: pipx run zizmor==1.33.1 --format=github .
+        env:
+          GH_TOKEN: ${{ github.token }}

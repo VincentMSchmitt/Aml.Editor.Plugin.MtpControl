@@ -1,0 +1,28 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    runs-on: windows-latest # the plugin is released only for Windows, and its WPF project builds only there
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+          dotnet-runtime: 8.0.x # the tests run on net8.0; remove this line when the projects target net10.0
+      # Locked mode: a packages.lock.json that no longer matches the project files fails here.
+      - run: dotnet restore Aml.Editor.Plugin.MtpControl.sln --locked-mode
+      - run: dotnet build Aml.Editor.Plugin.MtpControl.sln -c Release --no-restore
+      # MTPCONTROL_TEST_ENDPOINT stays unset, so the live-server tests skip and no run connects to a real PEA.
+      - run: dotnet test tests/Aml.Editor.Plugin.MtpControl.Core.Tests -c Release --no-build
